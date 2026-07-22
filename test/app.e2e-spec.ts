@@ -1,29 +1,157 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../src/app.module';
+import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 
-describe('AppController (e2e)', () => {
+describe('Casa Color API (e2e)', () => {
   let app: INestApplication<App>;
+  let dataSource: DataSource;
+  let accessToken: string;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    app.useGlobalFilters(new HttpExceptionFilter());
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+        transformOptions: { enableImplicitConversion: true },
+      }),
+    );
     await app.init();
+
+    dataSource = app.get(DataSource);
+
+    const hash = await bcrypt.hash('AdminCasaColor12', 12);
+    await dataSource.query(`DELETE FROM admin_user`);
+    await dataSource.query(
+      `INSERT INTO admin_user (email, password_hash) VALUES ($1, $2)`,
+      ['admin@casacolor.local', hash],
+    );
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
-  });
-
-  afterEach(async () => {
+  afterAll(async () => {
     await app.close();
+  });
+
+  it('GET /health', async () => {
+    const res = await request(app.getHttpServer()).get('/health').expect(200);
+    expect(res.body.status).toBe('ok');
+  });
+
+  it('POST /auth/login happy path', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({
+        email: 'admin@casacolor.local',
+        password: 'AdminCasaColor12',
+      })
+      .expect(201);
+
+    expect(res.body.data.accessToken).toBeDefined();
+    accessToken = res.body.data.accessToken as string;
+  });
+
+  it('POST /auth/login wrong password → 401', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({
+        email: 'admin@casacolor.local',
+        password: 'wrong-password-xx',
+      })
+      .expect(401);
+  });
+
+  it('POST /admin/categories without token → 401', async () => {
+    await request(app.getHttpServer())
+      .post('/admin/categories')
+      .send({ name: 'Pinturas' })
+      .expect(401);
+  });
+
+  it('mass assignment: forbidden fields rejected', async () => {
+    await request(app.getHttpServer())
+      .post('/admin/categories')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ name: 'Pinturas', passwordHash: 'hack', role: 'superadmin' })
+      .expect(400);
+  });
+
+  it('full flow: category → catalog → product → public read', async () => {
+    const cat = await request(app.getHttpServer())
+      .post('/admin/categories')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ name: 'Pinturas E2E' })
+      .expect(201);
+
+    const categoryId = cat.body.data.id as number;
+
+    const catalog = await request(app.getHttpServer())
+      .post('/admin/catalogs')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ categoryId, name: 'Latex E2E' })
+      .expect(201);
+
+    const catalogId = catalog.body.data.id as number;
+
+    const product = await request(app.getHttpServer())
+      .post('/admin/products')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        catalogId,
+        title: 'Latex Premium E2E',
+        presentations: [{ value: '1 Litro' }],
+        finishes: [{ name: 'Mate' }],
+        colors: [{ name: 'Blanco', hexCode: '#FFFFFF' }],
+        sections: [
+          {
+            title: 'Usos',
+            icon: 'brush',
+            content: [{ type: 'paragraph', text: 'Interior' }],
+          },
+        ],
+      })
+      .expect(201);
+
+    expect(product.body.data.presentations).toHaveLength(1);
+    expect(product.body.data.finishes).toHaveLength(1);
+    expect(product.body.data.colors).toHaveLength(1);
+    expect(product.body.data.sections).toHaveLength(1);
+
+    const slug = product.body.data.slug as string;
+    const publicProduct = await request(app.getHttpServer())
+      .get(`/public/products/${slug}`)
+      .expect(200);
+
+    expect(publicProduct.body.data.title).toBe('Latex Premium E2E');
+    expect(publicProduct.body.data.presentations[0].value).toBe('1 Litro');
+
+    const publicCats = await request(app.getHttpServer())
+      .get('/public/categories')
+      .expect(200);
+    expect(publicCats.body.data.length).toBeGreaterThan(0);
+    expect(publicCats.body.meta).toBeDefined();
+  });
+
+  it('site settings upsert + public get', async () => {
+    await request(app.getHttpServer())
+      .put('/admin/site-settings/contacto')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ value: { email: 'info@casacolor.local', telefono: '700' } })
+      .expect(200);
+
+    const res = await request(app.getHttpServer())
+      .get('/public/site-settings/contacto')
+      .expect(200);
+    expect(res.body.data.value.email).toBe('info@casacolor.local');
   });
 });

@@ -1,0 +1,60 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { CategoriesService } from './categories.service';
+import { Category } from './entities/category.entity';
+
+describe('CategoriesService', () => {
+  let service: CategoriesService;
+  const categories = {
+    findAndCount: jest.fn(),
+    findOne: jest.fn(),
+    create: jest.fn((x) => x),
+    save: jest.fn(),
+    remove: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        CategoriesService,
+        { provide: getRepositoryToken(Category), useValue: categories },
+      ],
+    }).compile();
+
+    service = module.get(CategoriesService);
+  });
+
+  it('create happy path', async () => {
+    categories.findOne.mockResolvedValue(null);
+    categories.save.mockResolvedValue({
+      id: 1,
+      name: 'Pinturas',
+      slug: 'pinturas',
+      description: null,
+      imageUrl: null,
+      displayOrder: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const result = await service.create({ name: 'Pinturas' });
+    expect(result.slug).toBe('pinturas');
+    expect(result.name).toBe('Pinturas');
+  });
+
+  it('create with taken slug throws ConflictException', async () => {
+    categories.findOne.mockResolvedValue({ id: 99, slug: 'pinturas' });
+    await expect(
+      service.create({ name: 'Pinturas', slug: 'pinturas' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('findBySlug throws NotFoundException when missing', async () => {
+    categories.findOne.mockResolvedValue(null);
+    await expect(service.findBySlug('missing')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+});

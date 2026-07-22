@@ -1,0 +1,115 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import {
+  buildPaginatedMeta,
+  PaginatedMeta,
+} from '../common/dto/pagination-query.dto';
+import { slugify } from '../common/utils/slugify';
+import { Category } from './entities/category.entity';
+import { CreateCategoryDto } from './dto/create-category.dto';
+import { UpdateCategoryDto } from './dto/update-category.dto';
+import { CategoryResponseDto } from './dto/category-response.dto';
+
+@Injectable()
+export class CategoriesService {
+  constructor(
+    @InjectRepository(Category)
+    private readonly categories: Repository<Category>,
+  ) {}
+
+  async findAllPublic(
+    page: number,
+    limit: number,
+  ): Promise<{ data: CategoryResponseDto[]; meta: PaginatedMeta }> {
+    const [rows, total] = await this.categories.findAndCount({
+      order: { displayOrder: 'ASC', id: 'ASC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+    return {
+      data: rows.map(CategoryResponseDto.fromEntity),
+      meta: buildPaginatedMeta(page, limit, total),
+    };
+  }
+
+  async findBySlug(slug: string): Promise<CategoryResponseDto> {
+    const category = await this.categories.findOne({ where: { slug } });
+    if (!category) {
+      throw new NotFoundException({
+        error: 'CATEGORY_NOT_FOUND',
+        message: 'Category not found',
+      });
+    }
+    return CategoryResponseDto.fromEntity(category);
+  }
+
+  async create(dto: CreateCategoryDto): Promise<CategoryResponseDto> {
+    const slug = dto.slug?.trim() || slugify(dto.name);
+    await this.ensureSlugAvailable(slug);
+
+    const category = this.categories.create({
+      name: dto.name,
+      slug,
+      description: dto.description ?? null,
+      imageUrl: dto.imageUrl ?? null,
+      displayOrder: dto.displayOrder ?? 0,
+    });
+    const saved = await this.categories.save(category);
+    return CategoryResponseDto.fromEntity(saved);
+  }
+
+  async update(
+    id: number,
+    dto: UpdateCategoryDto,
+  ): Promise<CategoryResponseDto> {
+    const category = await this.findEntityById(id);
+
+    if (dto.slug !== undefined && dto.slug !== category.slug) {
+      await this.ensureSlugAvailable(dto.slug, id);
+      category.slug = dto.slug;
+    }
+    if (dto.name !== undefined) category.name = dto.name;
+    if (dto.description !== undefined)
+      category.description = dto.description ?? null;
+    if (dto.imageUrl !== undefined) category.imageUrl = dto.imageUrl ?? null;
+    if (dto.displayOrder !== undefined)
+      category.displayOrder = dto.displayOrder;
+
+    const saved = await this.categories.save(category);
+    return CategoryResponseDto.fromEntity(saved);
+  }
+
+  async remove(id: number): Promise<void> {
+    const category = await this.findEntityById(id);
+    await this.categories.remove(category);
+  }
+
+  private async findEntityById(id: number): Promise<Category> {
+    const category = await this.categories.findOne({ where: { id } });
+    if (!category) {
+      throw new NotFoundException({
+        error: 'CATEGORY_NOT_FOUND',
+        message: 'Category not found',
+      });
+    }
+    return category;
+  }
+
+  private async ensureSlugAvailable(
+    slug: string,
+    excludeId?: number,
+  ): Promise<void> {
+    const existing = await this.categories.findOne({ where: { slug } });
+    if (existing && existing.id !== excludeId) {
+      throw new ConflictException({
+        error: 'SLUG_TAKEN',
+        message: 'Slug already in use',
+      });
+    }
+  }
+}

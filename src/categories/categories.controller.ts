@@ -1,0 +1,73 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { CategoriesService } from './categories.service';
+import { CreateCategoryDto } from './dto/create-category.dto';
+import { UpdateCategoryDto } from './dto/update-category.dto';
+
+@ApiTags('categories')
+@Controller()
+export class CategoriesController {
+  constructor(private readonly categoriesService: CategoriesService) {}
+
+  @Get('public/categories')
+  @ApiOkResponse({ description: 'Lista paginada de categorías' })
+  findAllPublic(@Query() query: PaginationQueryDto) {
+    return this.categoriesService.findAllPublic(query.page, query.limit);
+  }
+
+  @Get('public/categories/:slug')
+  @ApiOkResponse({ description: 'Categoría por slug' })
+  async findBySlug(@Param('slug') slug: string) {
+    const data = await this.categoriesService.findBySlug(slug);
+    return { data };
+  }
+
+  @Post('admin/categories')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiCreatedResponse({ description: 'Categoría creada' })
+  async create(@Body() dto: CreateCategoryDto) {
+    const data = await this.categoriesService.create(dto);
+    return { data };
+  }
+
+  @Patch('admin/categories/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOkResponse({ description: 'Categoría actualizada' })
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateCategoryDto,
+  ) {
+    const data = await this.categoriesService.update(id, dto);
+    return { data };
+  }
+
+  @Delete('admin/categories/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(@Param('id', ParseIntPipe) id: number) {
+    await this.categoriesService.remove(id);
+  }
+}
