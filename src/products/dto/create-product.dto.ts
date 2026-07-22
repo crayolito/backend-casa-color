@@ -117,6 +117,29 @@ export class SectionInputDto {
   displayOrder?: number;
 }
 
+export class ImageInputDto {
+  @ApiProperty({ example: 'https://res.cloudinary.com/demo/image/upload/v1/x.jpg' })
+  @IsUrl({ require_tld: false })
+  url: string;
+
+  @ApiProperty({ example: 'casa-color/products/foto-abc123' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  publicId: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  isMain?: boolean;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  displayOrder?: number;
+}
+
 export class CreateProductDto {
   @ApiProperty()
   @IsInt()
@@ -192,4 +215,12 @@ export class CreateProductDto {
   @Type(() => SectionInputDto)
   @ArrayMaxSize(30)
   sections?: SectionInputDto[];
+
+  @ApiPropertyOptional({ type: [ImageInputDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ImageInputDto)
+  @ArrayMaxSize(20)
+  images?: ImageInputDto[];
 }

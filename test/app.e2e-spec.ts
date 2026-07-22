@@ -31,6 +31,13 @@ describe('Casa Color API (e2e)', () => {
 
     dataSource = app.get(DataSource);
 
+    // Limpiamos el catálogo completo para que el test sea idempotente
+    // (re-correrlo no choca con slugs ya insertados).
+    await dataSource.query(`DELETE FROM site_settings`);
+    await dataSource.query(`DELETE FROM products`);
+    await dataSource.query(`DELETE FROM catalogs`);
+    await dataSource.query(`DELETE FROM categories`);
+
     const hash = await bcrypt.hash('AdminCasaColor12', 12);
     await dataSource.query(`DELETE FROM admin_user`);
     await dataSource.query(

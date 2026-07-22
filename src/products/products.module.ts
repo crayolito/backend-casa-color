@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Catalog } from '../catalogs/entities/catalog.entity';
 import { ProductColor } from './entities/product-color.entity';
 import { ProductFinish } from './entities/product-finish.entity';
+import { ProductImage } from './entities/product-image.entity';
 import { ProductPresentation } from './entities/product-presentation.entity';
 import { ProductSection } from './entities/product-section.entity';
 import { Product } from './entities/product.entity';
@@ -17,6 +18,7 @@ import { ProductsService } from './products.service';
       ProductFinish,
       ProductColor,
       ProductSection,
+      ProductImage,
       Catalog,
     ]),
   ],

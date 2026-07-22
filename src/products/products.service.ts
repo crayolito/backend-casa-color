@@ -15,6 +15,7 @@ import {
   ColorInputDto,
   CreateProductDto,
   FinishInputDto,
+  ImageInputDto,
   PresentationInputDto,
   SectionBlockDto,
   SectionInputDto,
@@ -23,6 +24,7 @@ import { ProductResponseDto } from './dto/product-response.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductColor } from './entities/product-color.entity';
 import { ProductFinish } from './entities/product-finish.entity';
+import { ProductImage } from './entities/product-image.entity';
 import { ProductPresentation } from './entities/product-presentation.entity';
 import { ProductSection, SectionBlock } from './entities/product-section.entity';
 import { Product } from './entities/product.entity';
@@ -32,6 +34,7 @@ const PRODUCT_RELATIONS = [
   'finishes',
   'colors',
   'sections',
+  'images',
 ] as const;
 
 @Injectable()
@@ -48,17 +51,40 @@ export class ProductsService {
     page: number,
     limit: number,
     catalogId?: number,
+    categoryId?: number,
+    search?: string,
   ): Promise<{ data: ProductResponseDto[]; meta: PaginatedMeta }> {
-    const where = catalogId
-      ? { catalogId, isActive: true }
-      : { isActive: true };
-    const [rows, total] = await this.products.findAndCount({
-      where,
-      relations: [...PRODUCT_RELATIONS],
-      order: { displayOrder: 'ASC', id: 'ASC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    const qb = this.products
+      .createQueryBuilder('p')
+      .leftJoinAndSelect('p.presentations', 'presentations')
+      .leftJoinAndSelect('p.finishes', 'finishes')
+      .leftJoinAndSelect('p.colors', 'colors')
+      .leftJoinAndSelect('p.sections', 'sections')
+      .leftJoinAndSelect('p.images', 'images')
+      .where('p.is_active = :active', { active: true })
+      .orderBy('p.display_order', 'ASC')
+      .addOrderBy('p.id', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit);
+
+    if (catalogId) {
+      qb.andWhere('p.catalog_id = :catalogId', { catalogId });
+    }
+    if (categoryId) {
+      qb.innerJoin(
+        'catalogs',
+        'c',
+        'c.id = p.catalog_id AND c.category_id = :categoryId',
+        { categoryId },
+      );
+    }
+    if (search?.trim()) {
+      qb.andWhere('p.title ILIKE :search', {
+        search: `%${search.trim()}%`,
+      });
+    }
+
+    const [rows, total] = await qb.getManyAndCount();
     return {
       data: rows.map(ProductResponseDto.fromEntity),
       meta: buildPaginatedMeta(page, limit, total),
@@ -138,7 +164,8 @@ export class ProductsService {
         dto.presentations !== undefined ||
         dto.finishes !== undefined ||
         dto.colors !== undefined ||
-        dto.sections !== undefined;
+        dto.sections !== undefined ||
+        dto.images !== undefined;
 
       if (touchesChildren) {
         await this.replaceChildren(manager, id, {
@@ -146,6 +173,7 @@ export class ProductsService {
           finishes: dto.finishes,
           colors: dto.colors,
           sections: dto.sections,
+          images: dto.images,
         });
       }
     });
@@ -164,7 +192,7 @@ export class ProductsService {
     await this.products.remove(product);
   }
 
-  private async findByIdAdmin(id: number): Promise<ProductResponseDto> {
+  async findByIdAdmin(id: number): Promise<ProductResponseDto> {
     const product = await this.products.findOne({
       where: { id },
       relations: [...PRODUCT_RELATIONS],
@@ -186,6 +214,7 @@ export class ProductsService {
       finishes?: FinishInputDto[];
       colors?: ColorInputDto[];
       sections?: SectionInputDto[];
+      images?: ImageInputDto[];
     },
   ): Promise<void> {
     if (input.presentations !== undefined) {
@@ -251,6 +280,25 @@ export class ProductsService {
               icon: s.icon ?? null,
               content: this.normalizeBlocks(s.content),
               displayOrder: s.displayOrder ?? index,
+            }),
+          ),
+        );
+      }
+    }
+
+    if (input.images !== undefined) {
+      await manager.delete(ProductImage, { productId });
+      if (input.images.length > 0) {
+        const hasMain = input.images.some((i) => i.isMain);
+        await manager.save(
+          ProductImage,
+          input.images.map((i, index) =>
+            manager.create(ProductImage, {
+              productId,
+              url: i.url,
+              publicId: i.publicId,
+              isMain: hasMain ? !!i.isMain : index === 0,
+              displayOrder: i.displayOrder ?? index,
             }),
           ),
         );

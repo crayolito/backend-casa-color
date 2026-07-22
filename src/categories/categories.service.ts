@@ -25,12 +25,20 @@ export class CategoriesService {
   async findAllPublic(
     page: number,
     limit: number,
+    search?: string,
   ): Promise<{ data: CategoryResponseDto[]; meta: PaginatedMeta }> {
-    const [rows, total] = await this.categories.findAndCount({
-      order: { displayOrder: 'ASC', id: 'ASC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    const qb = this.categories
+      .createQueryBuilder('c')
+      .orderBy('c.display_order', 'ASC')
+      .addOrderBy('c.id', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit);
+
+    if (search?.trim()) {
+      qb.andWhere('c.name ILIKE :search', { search: `%${search.trim()}%` });
+    }
+
+    const [rows, total] = await qb.getManyAndCount();
     return {
       data: rows.map(CategoryResponseDto.fromEntity),
       meta: buildPaginatedMeta(page, limit, total),

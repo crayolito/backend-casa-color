@@ -36,6 +36,8 @@ export class ProductsController {
       query.page,
       query.limit,
       query.catalogId,
+      query.categoryId,
+      query.search,
     );
   }
 
@@ -43,6 +45,15 @@ export class ProductsController {
   @ApiOkResponse({ description: 'Producto por slug con atributos' })
   async findBySlug(@Param('slug') slug: string) {
     const data = await this.productsService.findBySlug(slug);
+    return { data };
+  }
+
+  @Get('admin/products/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOkResponse({ description: 'Producto por id (incluye inactivos)' })
+  async findById(@Param('id', ParseIntPipe) id: number) {
+    const data = await this.productsService.findByIdAdmin(id);
     return { data };
   }
 

@@ -10,6 +10,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { ProductsModule } from './products/products.module';
 import { SiteSettingsModule } from './site-settings/site-settings.module';
+import { UploadsModule } from './uploads/uploads.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { SiteSettingsModule } from './site-settings/site-settings.module';
     CatalogsModule,
     ProductsModule,
     SiteSettingsModule,
+    UploadsModule,
   ],
   providers: [
     {

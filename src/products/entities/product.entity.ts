@@ -11,6 +11,7 @@ import {
 import { Catalog } from '../../catalogs/entities/catalog.entity';
 import { ProductColor } from './product-color.entity';
 import { ProductFinish } from './product-finish.entity';
+import { ProductImage } from './product-image.entity';
 import { ProductPresentation } from './product-presentation.entity';
 import { ProductSection } from './product-section.entity';
 
@@ -66,4 +67,7 @@ export class Product {
 
   @OneToMany(() => ProductSection, (s) => s.product, { cascade: true })
   sections: ProductSection[];
+
+  @OneToMany(() => ProductImage, (i) => i.product, { cascade: true })
+  images: ProductImage[];
 }

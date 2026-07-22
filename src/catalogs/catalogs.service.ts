@@ -29,14 +29,23 @@ export class CatalogsService {
     page: number,
     limit: number,
     categoryId?: number,
+    search?: string,
   ): Promise<{ data: CatalogResponseDto[]; meta: PaginatedMeta }> {
-    const where = categoryId ? { categoryId } : {};
-    const [rows, total] = await this.catalogs.findAndCount({
-      where,
-      order: { displayOrder: 'ASC', id: 'ASC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    const qb = this.catalogs
+      .createQueryBuilder('c')
+      .orderBy('c.display_order', 'ASC')
+      .addOrderBy('c.id', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit);
+
+    if (categoryId) {
+      qb.andWhere('c.category_id = :categoryId', { categoryId });
+    }
+    if (search?.trim()) {
+      qb.andWhere('c.name ILIKE :search', { search: `%${search.trim()}%` });
+    }
+
+    const [rows, total] = await qb.getManyAndCount();
     return {
       data: rows.map(CatalogResponseDto.fromEntity),
       meta: buildPaginatedMeta(page, limit, total),

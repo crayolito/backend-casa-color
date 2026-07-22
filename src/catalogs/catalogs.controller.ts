@@ -36,6 +36,7 @@ export class CatalogsController {
       query.page,
       query.limit,
       query.categoryId,
+      query.search,
     );
   }
 

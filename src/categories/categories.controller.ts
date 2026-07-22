@@ -19,9 +19,9 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
+import { ListCategoriesQueryDto } from './dto/list-categories-query.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
 @ApiTags('categories')
@@ -31,8 +31,12 @@ export class CategoriesController {
 
   @Get('public/categories')
   @ApiOkResponse({ description: 'Lista paginada de categorías' })
-  findAllPublic(@Query() query: PaginationQueryDto) {
-    return this.categoriesService.findAllPublic(query.page, query.limit);
+  findAllPublic(@Query() query: ListCategoriesQueryDto) {
+    return this.categoriesService.findAllPublic(
+      query.page,
+      query.limit,
+      query.search,
+    );
   }
 
   @Get('public/categories/:slug')

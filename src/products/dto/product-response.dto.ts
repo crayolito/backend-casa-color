@@ -38,6 +38,13 @@ export class ProductResponseDto {
     content: SectionBlock[];
     displayOrder: number;
   }>;
+  images: Array<{
+    id: number;
+    url: string;
+    publicId: string;
+    isMain: boolean;
+    displayOrder: number;
+  }>;
 
   static fromEntity(entity: Product): ProductResponseDto {
     return {
@@ -88,6 +95,16 @@ export class ProductResponseDto {
           icon: s.icon,
           content: s.content,
           displayOrder: s.displayOrder,
+        })),
+      images: (entity.images ?? [])
+        .slice()
+        .sort((a, b) => a.displayOrder - b.displayOrder)
+        .map((i) => ({
+          id: i.id,
+          url: i.url,
+          publicId: i.publicId,
+          isMain: i.isMain,
+          displayOrder: i.displayOrder,
         })),
     };
   }
