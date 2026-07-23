@@ -1,9 +1,15 @@
 import { Product } from '../entities/product.entity';
-import { SectionBlock } from '../entities/product-section.entity';
 
 export class ProductResponseDto {
   id: number;
+  /** Primer catálogo (compat). */
   catalogId: number;
+  catalogs: Array<{
+    id: number;
+    name: string;
+    categoryId: number;
+    categoryName: string;
+  }>;
   title: string;
   slug: string;
   description: string | null;
@@ -31,11 +37,13 @@ export class ProductResponseDto {
     imageUrl: string | null;
     displayOrder: number;
   }>;
+  colorsCount: number;
   sections: Array<{
     id: number;
     title: string;
     icon: string | null;
-    content: SectionBlock[];
+    titleColor: string | null;
+    content: string;
     displayOrder: number;
   }>;
   images: Array<{
@@ -47,9 +55,39 @@ export class ProductResponseDto {
   }>;
 
   static fromEntity(entity: Product): ProductResponseDto {
+    const catalogs = (entity.catalogs ?? [])
+      .slice()
+      .sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        categoryId: c.categoryId,
+        categoryName: c.category?.name ?? '',
+      }));
+
+    const colors = (entity.colors ?? [])
+      .slice()
+      .sort((a, b) => a.displayOrder - b.displayOrder);
+
+    const primaryCatalogId =
+      catalogs[0]?.id ?? entity.catalogId;
+
     return {
       id: entity.id,
-      catalogId: entity.catalogId,
+      catalogId: primaryCatalogId,
+      catalogs:
+        catalogs.length > 0
+          ? catalogs
+          : entity.catalog
+            ? [
+                {
+                  id: entity.catalog.id,
+                  name: entity.catalog.name,
+                  categoryId: entity.catalog.categoryId,
+                  categoryName: entity.catalog.category?.name ?? '',
+                },
+              ]
+            : [],
       title: entity.title,
       slug: entity.slug,
       description: entity.description,
@@ -76,16 +114,14 @@ export class ProductResponseDto {
           imageUrl: f.imageUrl,
           displayOrder: f.displayOrder,
         })),
-      colors: (entity.colors ?? [])
-        .slice()
-        .sort((a, b) => a.displayOrder - b.displayOrder)
-        .map((c) => ({
-          id: c.id,
-          name: c.name,
-          hexCode: c.hexCode,
-          imageUrl: c.imageUrl,
-          displayOrder: c.displayOrder,
-        })),
+      colors: colors.map((c) => ({
+        id: c.id,
+        name: c.name,
+        hexCode: c.hexCode,
+        imageUrl: c.imageUrl,
+        displayOrder: c.displayOrder,
+      })),
+      colorsCount: colors.length,
       sections: (entity.sections ?? [])
         .slice()
         .sort((a, b) => a.displayOrder - b.displayOrder)
@@ -93,7 +129,8 @@ export class ProductResponseDto {
           id: s.id,
           title: s.title,
           icon: s.icon,
-          content: s.content,
+          titleColor: s.titleColor,
+          content: typeof s.content === 'string' ? s.content : '',
           displayOrder: s.displayOrder,
         })),
       images: (entity.images ?? [])

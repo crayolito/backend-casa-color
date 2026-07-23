@@ -48,6 +48,21 @@ export class ProductsController {
     return { data };
   }
 
+  @Get('admin/products')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOkResponse({ description: 'Lista admin (incluye inactivos)' })
+  findAllAdmin(@Query() query: ListProductsQueryDto) {
+    return this.productsService.findAllAdmin(
+      query.page,
+      query.limit,
+      query.catalogId,
+      query.categoryId,
+      query.search,
+      query.isActive,
+    );
+  }
+
   @Get('admin/products/:id')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

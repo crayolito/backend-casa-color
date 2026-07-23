@@ -29,7 +29,8 @@ export class CategoriesService {
   ): Promise<{ data: CategoryResponseDto[]; meta: PaginatedMeta }> {
     const qb = this.categories
       .createQueryBuilder('c')
-      .orderBy('c.display_order', 'ASC')
+      .loadRelationCountAndMap('c.catalogsCount', 'c.catalogs')
+      .orderBy('c.displayOrder', 'ASC')
       .addOrderBy('c.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit);
@@ -40,7 +41,12 @@ export class CategoriesService {
 
     const [rows, total] = await qb.getManyAndCount();
     return {
-      data: rows.map(CategoryResponseDto.fromEntity),
+      data: rows.map((row) =>
+        CategoryResponseDto.fromEntity(
+          row,
+          (row as Category & { catalogsCount?: number }).catalogsCount,
+        ),
+      ),
       meta: buildPaginatedMeta(page, limit, total),
     };
   }
@@ -63,6 +69,7 @@ export class CategoriesService {
     const category = this.categories.create({
       name: dto.name,
       slug,
+      shortDescription: dto.shortDescription ?? null,
       description: dto.description ?? null,
       imageUrl: dto.imageUrl ?? null,
       displayOrder: dto.displayOrder ?? 0,
@@ -82,6 +89,8 @@ export class CategoriesService {
       category.slug = dto.slug;
     }
     if (dto.name !== undefined) category.name = dto.name;
+    if (dto.shortDescription !== undefined)
+      category.shortDescription = dto.shortDescription ?? null;
     if (dto.description !== undefined)
       category.description = dto.description ?? null;
     if (dto.imageUrl !== undefined) category.imageUrl = dto.imageUrl ?? null;

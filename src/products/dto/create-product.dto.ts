@@ -2,9 +2,9 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
-  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -73,23 +73,6 @@ export class ColorInputDto {
   displayOrder?: number;
 }
 
-export class SectionBlockDto {
-  @ApiProperty({ enum: ['heading', 'paragraph', 'list'] })
-  @IsIn(['heading', 'paragraph', 'list'])
-  type: 'heading' | 'paragraph' | 'list';
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  text?: string;
-
-  @ApiPropertyOptional({ type: [String] })
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  items?: string[];
-}
-
 export class SectionInputDto {
   @ApiProperty({ example: 'Usos' })
   @IsString()
@@ -97,18 +80,20 @@ export class SectionInputDto {
   @MaxLength(150)
   title: string;
 
-  @ApiPropertyOptional({ example: 'brush' })
+  @ApiPropertyOptional({ example: '/img/productos/icono-usos-100px.png' })
   @IsOptional()
   @IsString()
-  @MaxLength(100)
+  @MaxLength(200)
   icon?: string;
 
-  @ApiProperty({ type: [SectionBlockDto] })
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => SectionBlockDto)
-  @ArrayMaxSize(50)
-  content: SectionBlockDto[];
+  @ApiPropertyOptional({ example: '#ff4b3c' })
+  @IsOptional()
+  @Matches(/^$|^#[0-9A-Fa-f]{6}$/)
+  titleColor?: string;
+
+  @ApiProperty({ description: 'HTML de la sección' })
+  @IsString()
+  content: string;
 
   @ApiPropertyOptional({ default: 0 })
   @IsOptional()
@@ -141,10 +126,21 @@ export class ImageInputDto {
 }
 
 export class CreateProductDto {
-  @ApiProperty()
+  /** Compat: si no mandás catalogIds, se usa este como único. */
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsInt()
   @Min(1)
-  catalogId: number;
+  catalogId?: number;
+
+  @ApiPropertyOptional({ type: [Number], example: [1, 2] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  catalogIds?: number[];
 
   @ApiProperty({ example: 'Látex Premium' })
   @IsString()

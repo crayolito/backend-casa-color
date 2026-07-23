@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsInt,
   IsOptional,
   IsString,
@@ -10,7 +12,7 @@ import {
 } from 'class-validator';
 
 export class CreateCatalogDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Categoría principal' })
   @IsInt()
   @Min(1)
   categoryId: number;
@@ -42,4 +44,16 @@ export class CreateCatalogDto {
   @IsInt()
   @Min(0)
   displayOrder?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'IDs de categorías adicionales (no incluye la principal). Max 20.',
+    type: [Number],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  extraCategoryIds?: number[];
 }

@@ -3,6 +3,8 @@ import {
   CreateDateColumn,
   Entity,
   JoinColumn,
+  JoinTable,
+  ManyToMany,
   ManyToOne,
   OneToMany,
   PrimaryGeneratedColumn,
@@ -24,6 +26,18 @@ export class Catalog {
   })
   @JoinColumn({ name: 'category_id' })
   category: Category;
+
+  /**
+   * Categorías adicionales (M:N). No incluye la principal (`categoryId`).
+   * Tabla intermedia: catalog_categories.
+   */
+  @ManyToMany(() => Category, (category) => category.extraCatalogs)
+  @JoinTable({
+    name: 'catalog_categories',
+    joinColumn: { name: 'catalog_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'category_id', referencedColumnName: 'id' },
+  })
+  extraCategories: Category[];
 
   @Column({ type: 'varchar', length: 150 })
   name: string;

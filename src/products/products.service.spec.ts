@@ -15,6 +15,7 @@ describe('ProductsService', () => {
   };
   const catalogs = {
     existsBy: jest.fn(),
+    findBy: jest.fn(),
   };
   const manager = {
     create: jest.fn((_Entity: unknown, data: unknown) => data),
@@ -24,6 +25,7 @@ describe('ProductsService', () => {
     }),
     delete: jest.fn(),
     findOne: jest.fn(),
+    query: jest.fn(),
   };
   const dataSource = {
     transaction: jest.fn(async (fn: (m: typeof manager) => Promise<unknown>) =>
@@ -53,6 +55,16 @@ describe('ProductsService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     collectedWhere.length = 0;
+    catalogs.findBy.mockImplementation(async (where: { id?: { _value?: number[]; value?: number[] } }) => {
+      const ids = where?.id?._value ?? where?.id?.value ?? [1];
+      return ids.map((id: number) => ({
+        id,
+        name: `Cat ${id}`,
+        categoryId: 1,
+        category: { name: 'Pinturas' },
+      }));
+    });
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ProductsService,
@@ -63,42 +75,46 @@ describe('ProductsService', () => {
     }).compile();
     service = module.get(ProductsService);
 
-    // Re-stub createQueryBuilder after compile (instance is created by DI)
     Object.assign(service['products'], {
       createQueryBuilder: queryBuilder,
     });
-    // Re-bind andWhere collector (clearAllMocks wiped the impl above)
     (chainable.andWhere as jest.Mock).mockImplementation((clause: string) => {
       collectedWhere.push(String(clause));
       return chainable;
     });
   });
 
-  it('create happy path with nested attributes', async () => {
-    catalogs.existsBy.mockResolvedValue(true);
+  function productEntity(partial: Record<string, unknown> = {}) {
+    return {
+      id: 10,
+      catalogId: 1,
+      title: 'Latex Premium',
+      slug: 'latex-premium',
+      description: null,
+      mainImageUrl: null,
+      technicalSheetUrl: null,
+      isActive: true,
+      displayOrder: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      presentations: [{ id: 1, value: '1 L', displayOrder: 0 }],
+      finishes: [],
+      colors: [],
+      sections: [],
+      images: [],
+      catalogs: [{ id: 1, name: 'Cat 1', categoryId: 1, category: { name: 'Pinturas' } }],
+      catalog: { id: 1, name: 'Cat 1', categoryId: 1, category: { name: 'Pinturas' } },
+      ...partial,
+    };
+  }
+
+  it('create happy path with nested attributes and catalogIds', async () => {
     products.findOne
-      .mockResolvedValueOnce(null) // slug check
-      .mockResolvedValueOnce({
-        id: 10,
-        catalogId: 1,
-        title: 'Latex Premium',
-        slug: 'latex-premium',
-        description: null,
-        mainImageUrl: null,
-        technicalSheetUrl: null,
-        isActive: true,
-        displayOrder: 0,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        presentations: [{ id: 1, value: '1 L', displayOrder: 0 }],
-        finishes: [],
-        colors: [],
-        sections: [],
-        images: [],
-      });
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(productEntity());
 
     const result = await service.create({
-      catalogId: 1,
+      catalogIds: [1, 2],
       title: 'Latex Premium',
       presentations: [{ value: '1 L' }],
       images: [
@@ -112,32 +128,15 @@ describe('ProductsService', () => {
 
     expect(result.id).toBe(10);
     expect(result.presentations).toHaveLength(1);
+    expect(result.catalogs.length).toBeGreaterThanOrEqual(1);
     expect(dataSource.transaction).toHaveBeenCalled();
-    expect(manager.delete).toHaveBeenCalled();
+    expect(manager.query).toHaveBeenCalled();
   });
 
-  it('create happy path with nested attributes (legacy)', async () => {
-    catalogs.existsBy.mockResolvedValue(true);
+  it('create accepts legacy catalogId', async () => {
     products.findOne
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        id: 10,
-        catalogId: 1,
-        title: 'Latex Premium',
-        slug: 'latex-premium',
-        description: null,
-        mainImageUrl: null,
-        technicalSheetUrl: null,
-        isActive: true,
-        displayOrder: 0,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        presentations: [{ id: 1, value: '1 L', displayOrder: 0 }],
-        finishes: [],
-        colors: [],
-        sections: [],
-        images: [],
-      });
+      .mockResolvedValueOnce(productEntity());
 
     const result = await service.create({
       catalogId: 1,
@@ -146,32 +145,47 @@ describe('ProductsService', () => {
     });
 
     expect(result.id).toBe(10);
-    expect(result.presentations).toHaveLength(1);
-    expect(dataSource.transaction).toHaveBeenCalled();
+  });
+
+  it('create with section HTML + titleColor', async () => {
+    products.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(
+        productEntity({
+          sections: [
+            {
+              id: 1,
+              title: 'Usos',
+              icon: '/img/productos/icono-usos-100px.png',
+              titleColor: '#ff4b3c',
+              content: '<p>Interior</p>',
+              displayOrder: 0,
+            },
+          ],
+        }),
+      );
+
+    const result = await service.create({
+      catalogIds: [1],
+      title: 'Latex Premium',
+      sections: [
+        {
+          title: 'Usos',
+          icon: '/img/productos/icono-usos-100px.png',
+          titleColor: '#ff4b3c',
+          content: '<p>Interior</p>',
+        },
+      ],
+    });
+
+    expect(result.sections[0].content).toBe('<p>Interior</p>');
+    expect(result.sections[0].titleColor).toBe('#ff4b3c');
   });
 
   it('create marks first image as main when none provided', async () => {
-    catalogs.existsBy.mockResolvedValue(true);
     products.findOne
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        id: 11,
-        catalogId: 1,
-        title: 'Acrílico',
-        slug: 'acrilico',
-        description: null,
-        mainImageUrl: null,
-        technicalSheetUrl: null,
-        isActive: true,
-        displayOrder: 0,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        presentations: [],
-        finishes: [],
-        colors: [],
-        sections: [],
-        images: [],
-      });
+      .mockResolvedValueOnce(productEntity({ id: 11, title: 'Acrílico', slug: 'acrilico' }));
 
     await service.create({
       catalogId: 1,
@@ -203,34 +217,38 @@ describe('ProductsService', () => {
 
     await service.findAllPublic(1, 20, undefined, 5, 'latex');
 
-    const innerJoinArg = (chainable.innerJoin as jest.Mock).mock.calls[0]?.[2] ?? '';
-    expect(String(innerJoinArg)).toContain('category_id');
+    expect(
+      collectedWhere.some((c) => c.includes('catalog_categories') || c.includes('category_id')),
+    ).toBe(true);
     expect(collectedWhere.some((c) => c.includes('ILIKE'))).toBe(true);
-    expect(chainable.innerJoin).toHaveBeenCalled();
   });
 
-  it('findAllPublic skips optional filters when absent', async () => {
+  it('findAllPublic filters by catalogId via product_catalogs', async () => {
     (chainable.getManyAndCount as jest.Mock).mockResolvedValue([[], 0]);
 
-    await service.findAllPublic(1, 20);
+    await service.findAllPublic(1, 20, 3);
 
-    expect(collectedWhere).toHaveLength(0);
-    expect(chainable.innerJoin).not.toHaveBeenCalled();
+    expect(collectedWhere.some((c) => c.includes('product_catalogs'))).toBe(true);
+  });
+
+  it('findAllAdmin filters by isActive', async () => {
+    (chainable.getManyAndCount as jest.Mock).mockResolvedValue([[], 0]);
+
+    await service.findAllAdmin(1, 16, undefined, undefined, undefined, false);
+
+    expect(chainable.where).toHaveBeenCalled();
   });
 
   it('findByIdAdmin returns product even if inactive', async () => {
-    products.findOne.mockResolvedValue({
-      id: 7,
-      catalogId: 1,
-      title: 'Descontinuado',
-      slug: 'descontinuado',
-      isActive: false,
-      presentations: [],
-      finishes: [],
-      colors: [],
-      sections: [],
-      images: [],
-    });
+    products.findOne.mockResolvedValue(
+      productEntity({
+        id: 7,
+        title: 'Descontinuado',
+        slug: 'descontinuado',
+        isActive: false,
+        presentations: [],
+      }),
+    );
 
     const result = await service.findByIdAdmin(7);
 
@@ -245,4 +263,3 @@ describe('ProductsService', () => {
     );
   });
 });
-

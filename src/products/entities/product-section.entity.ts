@@ -9,11 +9,6 @@ import {
 } from 'typeorm';
 import { Product } from './product.entity';
 
-export type SectionBlock =
-  | { type: 'heading'; text: string }
-  | { type: 'paragraph'; text: string }
-  | { type: 'list'; items: string[] };
-
 @Entity({ name: 'product_sections' })
 export class ProductSection {
   @PrimaryGeneratedColumn()
@@ -34,8 +29,12 @@ export class ProductSection {
   @Column({ type: 'varchar', length: 100, nullable: true })
   icon: string | null;
 
-  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
-  content: SectionBlock[];
+  @Column({ name: 'title_color', type: 'varchar', length: 7, nullable: true })
+  titleColor: string | null;
+
+  /** HTML sanitizado en el cliente al renderizar. */
+  @Column({ type: 'text', default: '' })
+  content: string;
 
   @Column({ name: 'display_order', type: 'int', default: 0 })
   displayOrder: number;

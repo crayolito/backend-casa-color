@@ -32,6 +32,7 @@ describe('CategoriesService', () => {
       id: 1,
       name: 'Pinturas',
       slug: 'pinturas',
+      shortDescription: 'Para muros',
       description: null,
       imageUrl: null,
       displayOrder: 0,
@@ -39,9 +40,13 @@ describe('CategoriesService', () => {
       updatedAt: new Date(),
     });
 
-    const result = await service.create({ name: 'Pinturas' });
+    const result = await service.create({
+      name: 'Pinturas',
+      shortDescription: 'Para muros',
+    });
     expect(result.slug).toBe('pinturas');
     expect(result.name).toBe('Pinturas');
+    expect(result.shortDescription).toBe('Para muros');
   });
 
   it('create with taken slug throws ConflictException', async () => {

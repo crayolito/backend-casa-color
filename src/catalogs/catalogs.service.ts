@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Category } from '../categories/entities/category.entity';
 import {
   buildPaginatedMeta,
@@ -33,13 +33,21 @@ export class CatalogsService {
   ): Promise<{ data: CatalogResponseDto[]; meta: PaginatedMeta }> {
     const qb = this.catalogs
       .createQueryBuilder('c')
-      .orderBy('c.display_order', 'ASC')
+      .leftJoinAndSelect('c.extraCategories', 'extra')
+      .orderBy('c.displayOrder', 'ASC')
       .addOrderBy('c.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit);
 
     if (categoryId) {
-      qb.andWhere('c.category_id = :categoryId', { categoryId });
+      // Principal O adicional vía catalog_categories
+      qb.andWhere(
+        `(c.category_id = :categoryId OR EXISTS (
+          SELECT 1 FROM catalog_categories cc
+          WHERE cc.catalog_id = c.id AND cc.category_id = :categoryId
+        ))`,
+        { categoryId },
+      );
     }
     if (search?.trim()) {
       qb.andWhere('c.name ILIKE :search', { search: `%${search.trim()}%` });
@@ -53,7 +61,10 @@ export class CatalogsService {
   }
 
   async findBySlug(slug: string): Promise<CatalogResponseDto> {
-    const catalog = await this.catalogs.findOne({ where: { slug } });
+    const catalog = await this.catalogs.findOne({
+      where: { slug },
+      relations: { extraCategories: true },
+    });
     if (!catalog) {
       throw new NotFoundException({
         error: 'CATALOG_NOT_FOUND',
@@ -77,7 +88,12 @@ export class CatalogsService {
       displayOrder: dto.displayOrder ?? 0,
     });
     const saved = await this.catalogs.save(catalog);
-    return CatalogResponseDto.fromEntity(saved);
+
+    if (dto.extraCategoryIds !== undefined) {
+      await this.syncExtraCategories(saved, dto.extraCategoryIds);
+    }
+
+    return this.findByIdAdmin(saved.id);
   }
 
   async update(id: number, dto: UpdateCatalogDto): Promise<CatalogResponseDto> {
@@ -97,8 +113,13 @@ export class CatalogsService {
     if (dto.imageUrl !== undefined) catalog.imageUrl = dto.imageUrl ?? null;
     if (dto.displayOrder !== undefined) catalog.displayOrder = dto.displayOrder;
 
-    const saved = await this.catalogs.save(catalog);
-    return CatalogResponseDto.fromEntity(saved);
+    await this.catalogs.save(catalog);
+
+    if (dto.extraCategoryIds !== undefined) {
+      await this.syncExtraCategories(catalog, dto.extraCategoryIds);
+    }
+
+    return this.findByIdAdmin(id);
   }
 
   async remove(id: number): Promise<void> {
@@ -106,8 +127,25 @@ export class CatalogsService {
     await this.catalogs.remove(catalog);
   }
 
+  private async findByIdAdmin(id: number): Promise<CatalogResponseDto> {
+    const catalog = await this.catalogs.findOne({
+      where: { id },
+      relations: { extraCategories: true },
+    });
+    if (!catalog) {
+      throw new NotFoundException({
+        error: 'CATALOG_NOT_FOUND',
+        message: 'Catalog not found',
+      });
+    }
+    return CatalogResponseDto.fromEntity(catalog);
+  }
+
   private async findEntityById(id: number): Promise<Catalog> {
-    const catalog = await this.catalogs.findOne({ where: { id } });
+    const catalog = await this.catalogs.findOne({
+      where: { id },
+      relations: { extraCategories: true },
+    });
     if (!catalog) {
       throw new NotFoundException({
         error: 'CATALOG_NOT_FOUND',
@@ -115,6 +153,30 @@ export class CatalogsService {
       });
     }
     return catalog;
+  }
+
+  private async syncExtraCategories(
+    catalog: Catalog,
+    rawIds: number[],
+  ): Promise<void> {
+    const uniqueIds = [...new Set(rawIds)].filter(
+      (id) => id !== catalog.categoryId,
+    );
+    if (uniqueIds.length === 0) {
+      catalog.extraCategories = [];
+      await this.catalogs.save(catalog);
+      return;
+    }
+
+    const found = await this.categories.findBy({ id: In(uniqueIds) });
+    if (found.length !== uniqueIds.length) {
+      throw new NotFoundException({
+        error: 'CATEGORY_NOT_FOUND',
+        message: 'One or more extra categories were not found',
+      });
+    }
+    catalog.extraCategories = found;
+    await this.catalogs.save(catalog);
   }
 
   private async ensureCategoryExists(categoryId: number): Promise<void> {

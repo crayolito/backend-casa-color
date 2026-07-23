@@ -3,6 +3,8 @@ import {
   CreateDateColumn,
   Entity,
   JoinColumn,
+  JoinTable,
+  ManyToMany,
   ManyToOne,
   OneToMany,
   PrimaryGeneratedColumn,
@@ -20,6 +22,7 @@ export class Product {
   @PrimaryGeneratedColumn()
   id: number;
 
+  /** Primer catálogo (compat / orden de display). Fuente de verdad M:N: `catalogs`. */
   @Column({ name: 'catalog_id', type: 'int' })
   catalogId: number;
 
@@ -28,6 +31,14 @@ export class Product {
   })
   @JoinColumn({ name: 'catalog_id' })
   catalog: Catalog;
+
+  @ManyToMany(() => Catalog)
+  @JoinTable({
+    name: 'product_catalogs',
+    joinColumn: { name: 'product_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'catalog_id', referencedColumnName: 'id' },
+  })
+  catalogs: Catalog[];
 
   @Column({ type: 'varchar', length: 200 })
   title: string;

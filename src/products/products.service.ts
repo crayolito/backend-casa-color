@@ -1,10 +1,11 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Catalog } from '../catalogs/entities/catalog.entity';
 import {
   buildPaginatedMeta,
@@ -17,7 +18,6 @@ import {
   FinishInputDto,
   ImageInputDto,
   PresentationInputDto,
-  SectionBlockDto,
   SectionInputDto,
 } from './dto/create-product.dto';
 import { ProductResponseDto } from './dto/product-response.dto';
@@ -26,7 +26,7 @@ import { ProductColor } from './entities/product-color.entity';
 import { ProductFinish } from './entities/product-finish.entity';
 import { ProductImage } from './entities/product-image.entity';
 import { ProductPresentation } from './entities/product-presentation.entity';
-import { ProductSection, SectionBlock } from './entities/product-section.entity';
+import { ProductSection } from './entities/product-section.entity';
 import { Product } from './entities/product.entity';
 
 const PRODUCT_RELATIONS = [
@@ -35,6 +35,10 @@ const PRODUCT_RELATIONS = [
   'colors',
   'sections',
   'images',
+  'catalogs',
+  'catalogs.category',
+  'catalog',
+  'catalog.category',
 ] as const;
 
 @Injectable()
@@ -54,6 +58,37 @@ export class ProductsService {
     categoryId?: number,
     search?: string,
   ): Promise<{ data: ProductResponseDto[]; meta: PaginatedMeta }> {
+    return this.findAll(page, limit, catalogId, categoryId, search, false, true);
+  }
+
+  async findAllAdmin(
+    page: number,
+    limit: number,
+    catalogId?: number,
+    categoryId?: number,
+    search?: string,
+    isActive?: boolean,
+  ): Promise<{ data: ProductResponseDto[]; meta: PaginatedMeta }> {
+    return this.findAll(
+      page,
+      limit,
+      catalogId,
+      categoryId,
+      search,
+      true,
+      isActive,
+    );
+  }
+
+  private async findAll(
+    page: number,
+    limit: number,
+    catalogId: number | undefined,
+    categoryId: number | undefined,
+    search: string | undefined,
+    includeInactive: boolean,
+    isActiveFilter?: boolean,
+  ): Promise<{ data: ProductResponseDto[]; meta: PaginatedMeta }> {
     const qb = this.products
       .createQueryBuilder('p')
       .leftJoinAndSelect('p.presentations', 'presentations')
@@ -61,20 +96,47 @@ export class ProductsService {
       .leftJoinAndSelect('p.colors', 'colors')
       .leftJoinAndSelect('p.sections', 'sections')
       .leftJoinAndSelect('p.images', 'images')
-      .where('p.is_active = :active', { active: true })
-      .orderBy('p.display_order', 'ASC')
+      .leftJoinAndSelect('p.catalogs', 'catalogs')
+      .leftJoinAndSelect('catalogs.category', 'catalogCategory')
+      .leftJoinAndSelect('p.catalog', 'primaryCatalog')
+      .leftJoinAndSelect('primaryCatalog.category', 'primaryCategory')
+      .orderBy('p.displayOrder', 'ASC')
       .addOrderBy('p.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit);
 
+    if (!includeInactive) {
+      qb.where('p.isActive = :active', { active: true });
+    } else if (isActiveFilter === true || isActiveFilter === false) {
+      qb.where('p.isActive = :active', { active: isActiveFilter });
+    }
+
     if (catalogId) {
-      qb.andWhere('p.catalog_id = :catalogId', { catalogId });
+      qb.andWhere(
+        `EXISTS (
+          SELECT 1 FROM product_catalogs pc
+          WHERE pc.product_id = p.id AND pc.catalog_id = :catalogId
+        )`,
+        { catalogId },
+      );
     }
     if (categoryId) {
-      qb.innerJoin(
-        'catalogs',
-        'c',
-        'c.id = p.catalog_id AND c.category_id = :categoryId',
+      qb.andWhere(
+        `(EXISTS (
+          SELECT 1 FROM product_catalogs pc
+          INNER JOIN catalogs c ON c.id = pc.catalog_id
+          WHERE pc.product_id = p.id AND c.category_id = :categoryId
+        ) OR EXISTS (
+          SELECT 1 FROM product_catalogs pc
+          INNER JOIN catalog_categories cc ON cc.catalog_id = pc.catalog_id
+          WHERE pc.product_id = p.id AND cc.category_id = :categoryId
+        ) OR EXISTS (
+          SELECT 1 FROM catalogs c
+          WHERE c.id = p.catalog_id AND c.category_id = :categoryId
+        ) OR EXISTS (
+          SELECT 1 FROM catalog_categories cc
+          WHERE cc.catalog_id = p.catalog_id AND cc.category_id = :categoryId
+        ))`,
         { categoryId },
       );
     }
@@ -106,13 +168,14 @@ export class ProductsService {
   }
 
   async create(dto: CreateProductDto): Promise<ProductResponseDto> {
-    await this.ensureCatalogExists(dto.catalogId);
+    const catalogIds = this.resolveCatalogIds(dto);
+    await this.ensureCatalogsExist(catalogIds);
     const slug = dto.slug?.trim() || slugify(dto.title);
     await this.ensureSlugAvailable(slug);
 
     const savedId = await this.dataSource.transaction(async (manager) => {
       const product = manager.create(Product, {
-        catalogId: dto.catalogId,
+        catalogId: catalogIds[0],
         title: dto.title,
         slug,
         description: dto.description ?? null,
@@ -122,6 +185,7 @@ export class ProductsService {
         displayOrder: dto.displayOrder ?? 0,
       });
       const saved = await manager.save(product);
+      await this.replaceCatalogs(manager, saved.id, catalogIds);
       await this.replaceChildren(manager, saved.id, dto);
       return saved.id;
     });
@@ -139,10 +203,14 @@ export class ProductsService {
         });
       }
 
-      if (dto.catalogId !== undefined && dto.catalogId !== product.catalogId) {
-        await this.ensureCatalogExists(dto.catalogId);
-        product.catalogId = dto.catalogId;
+      if (dto.catalogIds !== undefined || dto.catalogId !== undefined) {
+        const catalogIds = this.resolveCatalogIds(dto as CreateProductDto);
+        await this.ensureCatalogsExist(catalogIds);
+        product.catalogId = catalogIds[0];
+        await manager.save(product);
+        await this.replaceCatalogs(manager, id, catalogIds);
       }
+
       if (dto.slug !== undefined && dto.slug !== product.slug) {
         await this.ensureSlugAvailable(dto.slug, id);
         product.slug = dto.slug;
@@ -204,6 +272,49 @@ export class ProductsService {
       });
     }
     return ProductResponseDto.fromEntity(product);
+  }
+
+  private resolveCatalogIds(dto: {
+    catalogIds?: number[];
+    catalogId?: number;
+  }): number[] {
+    const fromArray = (dto.catalogIds ?? [])
+      .map(Number)
+      .filter((id) => Number.isFinite(id) && id >= 1);
+    const unique = [...new Set(fromArray)];
+    if (unique.length > 0) return unique;
+    if (dto.catalogId && dto.catalogId >= 1) return [dto.catalogId];
+    throw new BadRequestException({
+      error: 'CATALOG_REQUIRED',
+      message: 'Al menos un catálogo es requerido',
+    });
+  }
+
+  private async ensureCatalogsExist(catalogIds: number[]): Promise<void> {
+    const found = await this.catalogs.findBy({ id: In(catalogIds) });
+    if (found.length !== catalogIds.length) {
+      throw new NotFoundException({
+        error: 'CATALOG_NOT_FOUND',
+        message: 'Uno o más catálogos no existen',
+      });
+    }
+  }
+
+  private async replaceCatalogs(
+    manager: EntityManager,
+    productId: number,
+    catalogIds: number[],
+  ): Promise<void> {
+    await manager.query(`DELETE FROM product_catalogs WHERE product_id = $1`, [
+      productId,
+    ]);
+    for (const catalogId of catalogIds) {
+      await manager.query(
+        `INSERT INTO product_catalogs (product_id, catalog_id) VALUES ($1, $2)
+         ON CONFLICT DO NOTHING`,
+        [productId, catalogId],
+      );
+    }
   }
 
   private async replaceChildren(
@@ -278,7 +389,8 @@ export class ProductsService {
               productId,
               title: s.title,
               icon: s.icon ?? null,
-              content: this.normalizeBlocks(s.content),
+              titleColor: s.titleColor?.trim() || null,
+              content: s.content ?? '',
               displayOrder: s.displayOrder ?? index,
             }),
           ),
@@ -303,25 +415,6 @@ export class ProductsService {
           ),
         );
       }
-    }
-  }
-
-  private normalizeBlocks(blocks: SectionBlockDto[]): SectionBlock[] {
-    return blocks.map((block) => {
-      if (block.type === 'list') {
-        return { type: 'list', items: block.items ?? [] };
-      }
-      return { type: block.type, text: block.text ?? '' };
-    });
-  }
-
-  private async ensureCatalogExists(catalogId: number): Promise<void> {
-    const exists = await this.catalogs.existsBy({ id: catalogId });
-    if (!exists) {
-      throw new NotFoundException({
-        error: 'CATALOG_NOT_FOUND',
-        message: 'Catalog not found',
-      });
     }
   }
 
