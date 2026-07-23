@@ -1,6 +1,6 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { BusinessException } from '../common/errors/business.exception';
 import { CategoriesService } from './categories.service';
 import { Category } from './entities/category.entity';
 
@@ -49,17 +49,17 @@ describe('CategoriesService', () => {
     expect(result.shortDescription).toBe('Para muros');
   });
 
-  it('create with taken slug throws ConflictException', async () => {
+  it('create with taken slug throws BusinessException', async () => {
     categories.findOne.mockResolvedValue({ id: 99, slug: 'pinturas' });
     await expect(
       service.create({ name: 'Pinturas', slug: 'pinturas' }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(BusinessException);
   });
 
-  it('findBySlug throws NotFoundException when missing', async () => {
+  it('findBySlug throws BusinessException when missing', async () => {
     categories.findOne.mockResolvedValue(null);
     await expect(service.findBySlug('missing')).rejects.toBeInstanceOf(
-      NotFoundException,
+      BusinessException,
     );
   });
 });

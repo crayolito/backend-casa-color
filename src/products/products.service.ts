@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Catalog } from '../catalogs/entities/catalog.entity';
@@ -11,6 +6,8 @@ import {
   buildPaginatedMeta,
   PaginatedMeta,
 } from '../common/dto/pagination-query.dto';
+import { BusinessException } from '../common/errors/business.exception';
+import { ErrorCodes } from '../common/errors/error-codes';
 import { slugify } from '../common/utils/slugify';
 import {
   ColorInputDto,
@@ -159,10 +156,11 @@ export class ProductsService {
       relations: [...PRODUCT_RELATIONS],
     });
     if (!product) {
-      throw new NotFoundException({
-        error: 'PRODUCT_NOT_FOUND',
-        message: 'Product not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.PRODUCT_NOT_FOUND,
+        'Producto no encontrado',
+        HttpStatus.NOT_FOUND,
+      );
     }
     return ProductResponseDto.fromEntity(product);
   }
@@ -197,10 +195,11 @@ export class ProductsService {
     await this.dataSource.transaction(async (manager) => {
       const product = await manager.findOne(Product, { where: { id } });
       if (!product) {
-        throw new NotFoundException({
-          error: 'PRODUCT_NOT_FOUND',
-          message: 'Product not found',
-        });
+        throw new BusinessException(
+          ErrorCodes.PRODUCT_NOT_FOUND,
+          'Producto no encontrado',
+          HttpStatus.NOT_FOUND,
+        );
       }
 
       if (dto.catalogIds !== undefined || dto.catalogId !== undefined) {
@@ -252,10 +251,11 @@ export class ProductsService {
   async remove(id: number): Promise<void> {
     const product = await this.products.findOne({ where: { id } });
     if (!product) {
-      throw new NotFoundException({
-        error: 'PRODUCT_NOT_FOUND',
-        message: 'Product not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.PRODUCT_NOT_FOUND,
+        'Producto no encontrado',
+        HttpStatus.NOT_FOUND,
+      );
     }
     await this.products.remove(product);
   }
@@ -266,10 +266,11 @@ export class ProductsService {
       relations: [...PRODUCT_RELATIONS],
     });
     if (!product) {
-      throw new NotFoundException({
-        error: 'PRODUCT_NOT_FOUND',
-        message: 'Product not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.PRODUCT_NOT_FOUND,
+        'Producto no encontrado',
+        HttpStatus.NOT_FOUND,
+      );
     }
     return ProductResponseDto.fromEntity(product);
   }
@@ -284,19 +285,21 @@ export class ProductsService {
     const unique = [...new Set(fromArray)];
     if (unique.length > 0) return unique;
     if (dto.catalogId && dto.catalogId >= 1) return [dto.catalogId];
-    throw new BadRequestException({
-      error: 'CATALOG_REQUIRED',
-      message: 'Al menos un catálogo es requerido',
-    });
+    throw new BusinessException(
+      ErrorCodes.CATALOG_REQUIRED,
+      'Al menos un catálogo es requerido',
+      HttpStatus.BAD_REQUEST,
+    );
   }
 
   private async ensureCatalogsExist(catalogIds: number[]): Promise<void> {
     const found = await this.catalogs.findBy({ id: In(catalogIds) });
     if (found.length !== catalogIds.length) {
-      throw new NotFoundException({
-        error: 'CATALOG_NOT_FOUND',
-        message: 'Uno o más catálogos no existen',
-      });
+      throw new BusinessException(
+        ErrorCodes.CATALOG_NOT_FOUND,
+        'Uno o más catálogos no existen',
+        HttpStatus.NOT_FOUND,
+      );
     }
   }
 
@@ -424,10 +427,11 @@ export class ProductsService {
   ): Promise<void> {
     const existing = await this.products.findOne({ where: { slug } });
     if (existing && existing.id !== excludeId) {
-      throw new ConflictException({
-        error: 'SLUG_TAKEN',
-        message: 'Slug already in use',
-      });
+      throw new BusinessException(
+        ErrorCodes.SLUG_TAKEN,
+        'El slug ya está en uso',
+        HttpStatus.CONFLICT,
+      );
     }
   }
 }

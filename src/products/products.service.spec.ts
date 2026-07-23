@@ -1,8 +1,8 @@
-import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, SelectQueryBuilder } from 'typeorm';
 import { Catalog } from '../catalogs/entities/catalog.entity';
+import { BusinessException } from '../common/errors/business.exception';
 import { ProductsService } from './products.service';
 import { Product } from './entities/product.entity';
 
@@ -208,7 +208,7 @@ describe('ProductsService', () => {
   it('findBySlug throws when inactive/missing', async () => {
     products.findOne.mockResolvedValue(null);
     await expect(service.findBySlug('x')).rejects.toBeInstanceOf(
-      NotFoundException,
+      BusinessException,
     );
   });
 
@@ -259,7 +259,7 @@ describe('ProductsService', () => {
   it('findByIdAdmin throws NotFound when missing', async () => {
     products.findOne.mockResolvedValue(null);
     await expect(service.findByIdAdmin(999)).rejects.toBeInstanceOf(
-      NotFoundException,
+      BusinessException,
     );
   });
 });

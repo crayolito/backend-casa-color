@@ -1,6 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, HttpStatus } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { BusinessException } from '../common/errors/business.exception';
+import { ErrorCodes } from '../common/errors/error-codes';
 import { SiteSetting } from './entities/site-setting.entity';
 import { SiteSettingResponseDto } from './dto/site-setting-response.dto';
 import { UpsertSiteSettingDto } from './dto/upsert-site-setting.dto';
@@ -15,10 +17,11 @@ export class SiteSettingsService {
   async findByKey(key: string): Promise<SiteSettingResponseDto> {
     const setting = await this.settings.findOne({ where: { key } });
     if (!setting) {
-      throw new NotFoundException({
-        error: 'SITE_SETTING_NOT_FOUND',
-        message: 'Site setting not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.SITE_SETTING_NOT_FOUND,
+        'Configuración no encontrada',
+        HttpStatus.NOT_FOUND,
+      );
     }
     return SiteSettingResponseDto.fromEntity(setting);
   }
@@ -40,10 +43,11 @@ export class SiteSettingsService {
   async remove(key: string): Promise<void> {
     const setting = await this.settings.findOne({ where: { key } });
     if (!setting) {
-      throw new NotFoundException({
-        error: 'SITE_SETTING_NOT_FOUND',
-        message: 'Site setting not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.SITE_SETTING_NOT_FOUND,
+        'Configuración no encontrada',
+        HttpStatus.NOT_FOUND,
+      );
     }
     await this.settings.remove(setting);
   }

@@ -5,6 +5,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { json } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { createValidationException } from './common/errors/create-validation-exception';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import type { EnvConfig } from './config/env.validation';
 
@@ -21,6 +22,7 @@ async function bootstrap() {
       forbidNonWhitelisted: true,
       transform: true,
       transformOptions: { enableImplicitConversion: true },
+      exceptionFactory: createValidationException,
     }),
   );
 

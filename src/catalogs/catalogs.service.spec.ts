@@ -1,7 +1,7 @@
-import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Category } from '../categories/entities/category.entity';
+import { BusinessException } from '../common/errors/business.exception';
 import { Catalog } from './entities/catalog.entity';
 import { CatalogsService } from './catalogs.service';
 
@@ -100,14 +100,14 @@ describe('CatalogsService', () => {
     expect(result.extraCategoryIds).toEqual([2]);
   });
 
-  it('create with missing category throws NotFoundException', async () => {
+  it('create with missing category throws BusinessException', async () => {
     categories.existsBy.mockResolvedValue(false);
     await expect(
       service.create({ categoryId: 999, name: 'X' }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(BusinessException);
   });
 
-  it('create with missing extra category throws NotFoundException', async () => {
+  it('create with missing extra category throws BusinessException', async () => {
     categories.existsBy.mockResolvedValue(true);
     categories.findBy.mockResolvedValue([]); // none found
     catalogs.findOne.mockResolvedValue(null);
@@ -126,6 +126,6 @@ describe('CatalogsService', () => {
 
     await expect(
       service.create({ categoryId: 1, name: 'X', extraCategoryIds: [99] }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(BusinessException);
   });
 });

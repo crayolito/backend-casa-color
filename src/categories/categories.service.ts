@@ -1,14 +1,12 @@
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
   buildPaginatedMeta,
   PaginatedMeta,
 } from '../common/dto/pagination-query.dto';
+import { BusinessException } from '../common/errors/business.exception';
+import { ErrorCodes } from '../common/errors/error-codes';
 import { slugify } from '../common/utils/slugify';
 import { Category } from './entities/category.entity';
 import { CreateCategoryDto } from './dto/create-category.dto';
@@ -54,10 +52,11 @@ export class CategoriesService {
   async findBySlug(slug: string): Promise<CategoryResponseDto> {
     const category = await this.categories.findOne({ where: { slug } });
     if (!category) {
-      throw new NotFoundException({
-        error: 'CATEGORY_NOT_FOUND',
-        message: 'Category not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.CATEGORY_NOT_FOUND,
+        'Categoría no encontrada',
+        HttpStatus.NOT_FOUND,
+      );
     }
     return CategoryResponseDto.fromEntity(category);
   }
@@ -109,10 +108,11 @@ export class CategoriesService {
   private async findEntityById(id: number): Promise<Category> {
     const category = await this.categories.findOne({ where: { id } });
     if (!category) {
-      throw new NotFoundException({
-        error: 'CATEGORY_NOT_FOUND',
-        message: 'Category not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.CATEGORY_NOT_FOUND,
+        'Categoría no encontrada',
+        HttpStatus.NOT_FOUND,
+      );
     }
     return category;
   }
@@ -123,10 +123,11 @@ export class CategoriesService {
   ): Promise<void> {
     const existing = await this.categories.findOne({ where: { slug } });
     if (existing && existing.id !== excludeId) {
-      throw new ConflictException({
-        error: 'SLUG_TAKEN',
-        message: 'Slug already in use',
-      });
+      throw new BusinessException(
+        ErrorCodes.SLUG_TAKEN,
+        'El slug ya está en uso',
+        HttpStatus.CONFLICT,
+      );
     }
   }
 }

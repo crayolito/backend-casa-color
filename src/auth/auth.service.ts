@@ -1,9 +1,11 @@
-import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
+import { Injectable, HttpStatus, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
+import { BusinessException } from '../common/errors/business.exception';
+import { ErrorCodes } from '../common/errors/error-codes';
 import { AdminUser } from './entities/admin-user.entity';
 import { LoginDto } from './dto/login.dto';
 
@@ -35,10 +37,11 @@ export class AuthService {
       this.logger.warn(
         `auth.failed email=${dto.email} ip=${ip ?? 'unknown'} reason=user_not_found`,
       );
-      throw new UnauthorizedException({
-        error: 'INVALID_CREDENTIALS',
-        message: 'Invalid credentials',
-      });
+      throw new BusinessException(
+        ErrorCodes.INVALID_CREDENTIALS,
+        'Credenciales inválidas',
+        HttpStatus.UNAUTHORIZED,
+      );
     }
 
     const valid = await bcrypt.compare(dto.password, user.passwordHash);
@@ -46,10 +49,11 @@ export class AuthService {
       this.logger.warn(
         `auth.failed email=${dto.email} ip=${ip ?? 'unknown'} reason=bad_password`,
       );
-      throw new UnauthorizedException({
-        error: 'INVALID_CREDENTIALS',
-        message: 'Invalid credentials',
-      });
+      throw new BusinessException(
+        ErrorCodes.INVALID_CREDENTIALS,
+        'Credenciales inválidas',
+        HttpStatus.UNAUTHORIZED,
+      );
     }
 
     const payload: JwtPayload = { sub: user.id, email: user.email };

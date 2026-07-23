@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { BusinessException } from '../common/errors/business.exception';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -56,7 +56,7 @@ describe('AuthService', () => {
     });
   });
 
-  it('login with wrong password throws UnauthorizedException', async () => {
+  it('login with wrong password throws BusinessException', async () => {
     adminUsers.findOne.mockResolvedValue({
       id: 1,
       email: 'admin@casacolor.local',
@@ -69,6 +69,6 @@ describe('AuthService', () => {
         email: 'admin@casacolor.local',
         password: 'wrong-password',
       }),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    ).rejects.toBeInstanceOf(BusinessException);
   });
 });

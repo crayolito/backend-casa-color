@@ -1,8 +1,4 @@
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Category } from '../categories/entities/category.entity';
@@ -10,6 +6,8 @@ import {
   buildPaginatedMeta,
   PaginatedMeta,
 } from '../common/dto/pagination-query.dto';
+import { BusinessException } from '../common/errors/business.exception';
+import { ErrorCodes } from '../common/errors/error-codes';
 import { slugify } from '../common/utils/slugify';
 import { Catalog } from './entities/catalog.entity';
 import { CreateCatalogDto } from './dto/create-catalog.dto';
@@ -66,10 +64,11 @@ export class CatalogsService {
       relations: { extraCategories: true },
     });
     if (!catalog) {
-      throw new NotFoundException({
-        error: 'CATALOG_NOT_FOUND',
-        message: 'Catalog not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.CATALOG_NOT_FOUND,
+        'Catálogo no encontrado',
+        HttpStatus.NOT_FOUND,
+      );
     }
     return CatalogResponseDto.fromEntity(catalog);
   }
@@ -133,10 +132,11 @@ export class CatalogsService {
       relations: { extraCategories: true },
     });
     if (!catalog) {
-      throw new NotFoundException({
-        error: 'CATALOG_NOT_FOUND',
-        message: 'Catalog not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.CATALOG_NOT_FOUND,
+        'Catálogo no encontrado',
+        HttpStatus.NOT_FOUND,
+      );
     }
     return CatalogResponseDto.fromEntity(catalog);
   }
@@ -147,10 +147,11 @@ export class CatalogsService {
       relations: { extraCategories: true },
     });
     if (!catalog) {
-      throw new NotFoundException({
-        error: 'CATALOG_NOT_FOUND',
-        message: 'Catalog not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.CATALOG_NOT_FOUND,
+        'Catálogo no encontrado',
+        HttpStatus.NOT_FOUND,
+      );
     }
     return catalog;
   }
@@ -170,10 +171,11 @@ export class CatalogsService {
 
     const found = await this.categories.findBy({ id: In(uniqueIds) });
     if (found.length !== uniqueIds.length) {
-      throw new NotFoundException({
-        error: 'CATEGORY_NOT_FOUND',
-        message: 'One or more extra categories were not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.CATEGORY_NOT_FOUND,
+        'Una o más categorías adicionales no existen',
+        HttpStatus.NOT_FOUND,
+      );
     }
     catalog.extraCategories = found;
     await this.catalogs.save(catalog);
@@ -182,10 +184,11 @@ export class CatalogsService {
   private async ensureCategoryExists(categoryId: number): Promise<void> {
     const exists = await this.categories.existsBy({ id: categoryId });
     if (!exists) {
-      throw new NotFoundException({
-        error: 'CATEGORY_NOT_FOUND',
-        message: 'Category not found',
-      });
+      throw new BusinessException(
+        ErrorCodes.CATEGORY_NOT_FOUND,
+        'Categoría no encontrada',
+        HttpStatus.NOT_FOUND,
+      );
     }
   }
 
@@ -195,10 +198,11 @@ export class CatalogsService {
   ): Promise<void> {
     const existing = await this.catalogs.findOne({ where: { slug } });
     if (existing && existing.id !== excludeId) {
-      throw new ConflictException({
-        error: 'SLUG_TAKEN',
-        message: 'Slug already in use',
-      });
+      throw new BusinessException(
+        ErrorCodes.SLUG_TAKEN,
+        'El slug ya está en uso',
+        HttpStatus.CONFLICT,
+      );
     }
   }
 }

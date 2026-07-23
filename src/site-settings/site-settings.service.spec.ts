@@ -1,6 +1,6 @@
-import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { BusinessException } from '../common/errors/business.exception';
 import { SiteSetting } from './entities/site-setting.entity';
 import { SiteSettingsService } from './site-settings.service';
 
@@ -38,10 +38,10 @@ describe('SiteSettingsService', () => {
     expect(result.key).toBe('contacto');
   });
 
-  it('findByKey throws NotFoundException', async () => {
+  it('findByKey throws BusinessException', async () => {
     settings.findOne.mockResolvedValue(null);
     await expect(service.findByKey('missing')).rejects.toBeInstanceOf(
-      NotFoundException,
+      BusinessException,
     );
   });
 });
