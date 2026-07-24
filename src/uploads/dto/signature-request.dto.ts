@@ -7,6 +7,7 @@ export const UPLOAD_FOLDERS = [
   'catalogs',
   'finishes',
   'colors',
+  'home',
 ] as const;
 
 export type UploadFolder = (typeof UPLOAD_FOLDERS)[number];

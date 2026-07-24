@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import {
   buildPaginatedMeta,
   PaginatedMeta,
@@ -28,7 +28,7 @@ export class CategoriesService {
     const qb = this.categories
       .createQueryBuilder('c')
       .loadRelationCountAndMap('c.catalogsCount', 'c.catalogs')
-      .orderBy('c.displayOrder', 'ASC')
+      .orderBy('c.name', 'ASC')
       .addOrderBy('c.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit);
@@ -61,6 +61,13 @@ export class CategoriesService {
     return CategoryResponseDto.fromEntity(category);
   }
 
+  async findByIds(ids: number[]): Promise<Category[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return this.categories.find({ where: { id: In(ids) } });
+  }
+
   async create(dto: CreateCategoryDto): Promise<CategoryResponseDto> {
     const slug = dto.slug?.trim() || slugify(dto.name);
     await this.ensureSlugAvailable(slug);
@@ -71,7 +78,6 @@ export class CategoriesService {
       shortDescription: dto.shortDescription ?? null,
       description: dto.description ?? null,
       imageUrl: dto.imageUrl ?? null,
-      displayOrder: dto.displayOrder ?? 0,
     });
     const saved = await this.categories.save(category);
     return CategoryResponseDto.fromEntity(saved);
@@ -93,8 +99,6 @@ export class CategoriesService {
     if (dto.description !== undefined)
       category.description = dto.description ?? null;
     if (dto.imageUrl !== undefined) category.imageUrl = dto.imageUrl ?? null;
-    if (dto.displayOrder !== undefined)
-      category.displayOrder = dto.displayOrder;
 
     const saved = await this.categories.save(category);
     return CategoryResponseDto.fromEntity(saved);

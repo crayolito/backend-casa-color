@@ -7,7 +7,6 @@ export class CategoryResponseDto {
   shortDescription: string | null;
   description: string | null;
   imageUrl: string | null;
-  displayOrder: number;
   createdAt: Date;
   updatedAt: Date;
   /** Cantidad de catálogos con esta categoría como principal (si se carga). */
@@ -24,7 +23,6 @@ export class CategoryResponseDto {
       shortDescription: entity.shortDescription,
       description: entity.description,
       imageUrl: entity.imageUrl,
-      displayOrder: entity.displayOrder,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
       catalogsCount,

@@ -9,6 +9,7 @@ import { CorrelationIdMiddleware } from './common/middleware/correlation-id.midd
 import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
+import { HomeModule } from './home/home.module';
 import { ProductsModule } from './products/products.module';
 import { SiteSettingsModule } from './site-settings/site-settings.module';
 import { UploadsModule } from './uploads/uploads.module';
@@ -33,6 +34,7 @@ import { UploadsModule } from './uploads/uploads.module';
     CatalogsModule,
     ProductsModule,
     SiteSettingsModule,
+    HomeModule,
     UploadsModule,
   ],
   providers: [

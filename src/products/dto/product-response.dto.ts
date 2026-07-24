@@ -57,7 +57,7 @@ export class ProductResponseDto {
   static fromEntity(entity: Product): ProductResponseDto {
     const catalogs = (entity.catalogs ?? [])
       .slice()
-      .sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id)
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
       .map((c) => ({
         id: c.id,
         name: c.name,

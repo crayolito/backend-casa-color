@@ -7,7 +7,6 @@ export class CatalogResponseDto {
   slug: string;
   description: string | null;
   imageUrl: string | null;
-  displayOrder: number;
   createdAt: Date;
   updatedAt: Date;
   /** IDs de categorías adicionales (sin la principal). */
@@ -24,7 +23,6 @@ export class CatalogResponseDto {
       slug: entity.slug,
       description: entity.description,
       imageUrl: entity.imageUrl,
-      displayOrder: entity.displayOrder,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
       extraCategoryIds: extras.map((c) => c.id),

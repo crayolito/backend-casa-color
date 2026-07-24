@@ -32,7 +32,7 @@ export class CatalogsService {
     const qb = this.catalogs
       .createQueryBuilder('c')
       .leftJoinAndSelect('c.extraCategories', 'extra')
-      .orderBy('c.displayOrder', 'ASC')
+      .orderBy('c.name', 'ASC')
       .addOrderBy('c.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit);
@@ -84,7 +84,6 @@ export class CatalogsService {
       slug,
       description: dto.description ?? null,
       imageUrl: dto.imageUrl ?? null,
-      displayOrder: dto.displayOrder ?? 0,
     });
     const saved = await this.catalogs.save(catalog);
 
@@ -110,7 +109,6 @@ export class CatalogsService {
     if (dto.description !== undefined)
       catalog.description = dto.description ?? null;
     if (dto.imageUrl !== undefined) catalog.imageUrl = dto.imageUrl ?? null;
-    if (dto.displayOrder !== undefined) catalog.displayOrder = dto.displayOrder;
 
     await this.catalogs.save(catalog);
 

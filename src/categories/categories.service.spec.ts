@@ -35,7 +35,6 @@ describe('CategoriesService', () => {
       shortDescription: 'Para muros',
       description: null,
       imageUrl: null,
-      displayOrder: 0,
       createdAt: new Date(),
       updatedAt: new Date(),
     });

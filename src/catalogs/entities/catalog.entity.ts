@@ -51,9 +51,6 @@ export class Catalog {
   @Column({ name: 'image_url', type: 'text', nullable: true })
   imageUrl: string | null;
 
-  @Column({ name: 'display_order', type: 'int', default: 0 })
-  displayOrder: number;
-
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

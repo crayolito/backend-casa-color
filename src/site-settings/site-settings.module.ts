@@ -8,5 +8,6 @@ import { SiteSettingsService } from './site-settings.service';
   imports: [TypeOrmModule.forFeature([SiteSetting])],
   controllers: [SiteSettingsController],
   providers: [SiteSettingsService],
+  exports: [SiteSettingsService],
 })
 export class SiteSettingsModule {}

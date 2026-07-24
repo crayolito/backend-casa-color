@@ -1,6 +1,6 @@
 import { Injectable, HttpStatus } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { BusinessException } from '../common/errors/business.exception';
 import { ErrorCodes } from '../common/errors/error-codes';
 import { SiteSetting } from './entities/site-setting.entity';
@@ -24,6 +24,14 @@ export class SiteSettingsService {
       );
     }
     return SiteSettingResponseDto.fromEntity(setting);
+  }
+
+  /** Lectura blanda: no lanza si falta alguna clave. */
+  async findManyByKeys(keys: string[]): Promise<SiteSetting[]> {
+    if (keys.length === 0) {
+      return [];
+    }
+    return this.settings.find({ where: { key: In(keys) } });
   }
 
   async upsert(

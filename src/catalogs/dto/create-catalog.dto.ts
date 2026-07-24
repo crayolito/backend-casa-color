@@ -39,12 +39,6 @@ export class CreateCatalogDto {
   @IsUrl({ require_tld: false })
   imageUrl?: string;
 
-  @ApiPropertyOptional({ default: 0 })
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  displayOrder?: number;
-
   @ApiPropertyOptional({
     description:
       'IDs de categorías adicionales (no incluye la principal). Max 20.',

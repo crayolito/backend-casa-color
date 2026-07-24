@@ -48,6 +48,12 @@ async function bootstrap() {
   SwaggerModule.setup('docs', app, document);
 
   const port = config.getOrThrow<number>('PORT');
+  // Evita ETag/304 stale en respuestas JSON (p.ej. GET /public/home tras editar admin).
+  const http = app.getHttpAdapter().getInstance() as {
+    set?: (key: string, value: boolean) => void;
+  };
+  http.set?.('etag', false);
+
   await app.listen(port);
 }
 
