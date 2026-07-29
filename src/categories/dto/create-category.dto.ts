@@ -23,17 +23,18 @@ export class CreateCategoryDto {
   slug?: string;
 
   @ApiPropertyOptional({
-    description: 'Resumen corto para listados/cards (máx. 150)',
+    description: 'Descripción principal (HTML enriquecido)',
   })
   @IsOptional()
   @IsString()
-  @MaxLength(150)
-  shortDescription?: string;
+  description?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: 'Descripción secundaria (HTML enriquecido)',
+  })
   @IsOptional()
   @IsString()
-  description?: string;
+  description2?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

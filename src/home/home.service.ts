@@ -1,13 +1,9 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
 import { instanceToPlain, plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { In, Repository } from 'typeorm';
 import { BusinessException } from '../common/errors/business.exception';
 import { ErrorCodes } from '../common/errors/error-codes';
 import { CategoriesService } from '../categories/categories.service';
-import { Catalog } from '../catalogs/entities/catalog.entity';
-import { Product } from '../products/entities/product.entity';
 import { SiteSettingsService } from '../site-settings/site-settings.service';
 import { HomeBannerDto } from './dto/home-banner.dto';
 import { HomeCategoriesDto } from './dto/home-categories.dto';
@@ -49,10 +45,6 @@ export class HomeService {
   constructor(
     private readonly siteSettings: SiteSettingsService,
     private readonly categoriesService: CategoriesService,
-    @InjectRepository(Catalog)
-    private readonly catalogs: Repository<Catalog>,
-    @InjectRepository(Product)
-    private readonly products: Repository<Product>,
   ) {}
 
   async getAggregatedHome(): Promise<HomeResponseDto> {
@@ -174,55 +166,8 @@ export class HomeService {
       };
     }
 
-    const catalogs = await this.catalogs
-      .createQueryBuilder('c')
-      .leftJoinAndSelect('c.extraCategories', 'extra')
-      .where('c.categoryId IN (:...ids)', { ids })
-      .orWhere('extra.id IN (:...ids)', { ids })
-      .orderBy('c.name', 'ASC')
-      .addOrderBy('c.id', 'ASC')
-      .getMany();
-
-    const catalogIds = [...new Set(catalogs.map((c) => c.id))];
-    const productsByCatalog = new Map<
-      number,
-      Array<{ id: number; title: string; slug: string }>
-    >();
-
-    if (catalogIds.length > 0) {
-      const mnProducts = await this.products
-        .createQueryBuilder('p')
-        .innerJoinAndSelect('p.catalogs', 'pc')
-        .where('pc.id IN (:...catalogIds)', { catalogIds })
-        .andWhere('p.isActive = :active', { active: true })
-        .orderBy('p.displayOrder', 'ASC')
-        .addOrderBy('p.id', 'ASC')
-        .getMany();
-
-      for (const p of mnProducts) {
-        for (const cat of p.catalogs ?? []) {
-          if (!catalogIds.includes(cat.id)) continue;
-          const list = productsByCatalog.get(cat.id) ?? [];
-          if (!list.some((x) => x.id === p.id)) {
-            list.push({ id: p.id, title: p.title, slug: p.slug });
-          }
-          productsByCatalog.set(cat.id, list);
-        }
-      }
-
-      const primaryProducts = await this.products.find({
-        where: { catalogId: In(catalogIds), isActive: true },
-        select: ['id', 'title', 'slug', 'displayOrder', 'catalogId'],
-        order: { displayOrder: 'ASC', id: 'ASC' },
-      });
-      for (const p of primaryProducts) {
-        const list = productsByCatalog.get(p.catalogId) ?? [];
-        if (!list.some((x) => x.id === p.id)) {
-          list.push({ id: p.id, title: p.title, slug: p.slug });
-        }
-        productsByCatalog.set(p.catalogId, list);
-      }
-    }
+    const treesByCategory =
+      await this.categoriesService.getCatalogTreesForCategoryIds(ids);
 
     const items = sorted
       .map((item) => {
@@ -230,24 +175,21 @@ export class HomeService {
         if (!cat) {
           return null;
         }
-        const catCatalogs = catalogs.filter(
-          (c) =>
-            c.categoryId === cat.id ||
-            (c.extraCategories ?? []).some((e) => e.id === cat.id),
-        );
+        const catalogs = (treesByCategory.get(cat.id) ?? []).map((c) => ({
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          products: c.products,
+        }));
         return {
           categoryId: cat.id,
           name: cat.name,
           slug: cat.slug,
           displayOrder: item.displayOrder,
           description: item.description ?? cat.description ?? null,
+          description2: item.description2 ?? cat.description2 ?? null,
           imageUrl: item.imageUrl ?? cat.imageUrl ?? null,
-          catalogs: catCatalogs.map((c) => ({
-            id: c.id,
-            name: c.name,
-            slug: c.slug,
-            products: productsByCatalog.get(c.id) ?? [],
-          })),
+          catalogs,
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);

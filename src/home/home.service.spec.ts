@@ -1,9 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
 import { BusinessException } from '../common/errors/business.exception';
 import { CategoriesService } from '../categories/categories.service';
-import { Catalog } from '../catalogs/entities/catalog.entity';
-import { Product } from '../products/entities/product.entity';
 import { SiteSettingsService } from '../site-settings/site-settings.service';
 import { HomeService } from './home.service';
 import {
@@ -20,13 +17,7 @@ describe('HomeService', () => {
   };
   const categoriesService = {
     findByIds: jest.fn(),
-  };
-  const catalogsRepo = {
-    createQueryBuilder: jest.fn(),
-  };
-  const productsRepo = {
-    createQueryBuilder: jest.fn(),
-    find: jest.fn(),
+    getCatalogTreesForCategoryIds: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -36,23 +27,10 @@ describe('HomeService', () => {
         HomeService,
         { provide: SiteSettingsService, useValue: siteSettings },
         { provide: CategoriesService, useValue: categoriesService },
-        { provide: getRepositoryToken(Catalog), useValue: catalogsRepo },
-        { provide: getRepositoryToken(Product), useValue: productsRepo },
       ],
     }).compile();
     service = module.get(HomeService);
   });
-
-  function emptyCatalogsQb() {
-    return {
-      leftJoinAndSelect: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      orWhere: jest.fn().mockReturnThis(),
-      orderBy: jest.fn().mockReturnThis(),
-      addOrderBy: jest.fn().mockReturnThis(),
-      getMany: jest.fn().mockResolvedValue([]),
-    };
-  }
 
   it('getAggregatedHome returns defaults when keys missing', async () => {
     siteSettings.findManyByKeys.mockResolvedValue([]);
@@ -86,6 +64,7 @@ describe('HomeService', () => {
               categoryId: 1,
               displayOrder: 0,
               description: 'Override home',
+              description2: 'Override 2',
               imageUrl: '/home-deco.jpg',
             },
             { categoryId: 99, displayOrder: 1 },
@@ -99,10 +78,26 @@ describe('HomeService', () => {
         name: 'Decoración',
         slug: 'decoracion',
         description: 'Desc BD',
+        description2: 'Desc 2 BD',
         imageUrl: '/bd.jpg',
       },
     ]);
-    catalogsRepo.createQueryBuilder.mockReturnValue(emptyCatalogsQb());
+    categoriesService.getCatalogTreesForCategoryIds.mockResolvedValue(
+      new Map([
+        [
+          1,
+          [
+            {
+              id: 10,
+              name: 'Cat A',
+              slug: 'cat-a',
+              imageUrl: null,
+              products: [{ id: 1, title: 'P', slug: 'p' }],
+            },
+          ],
+        ],
+      ]),
+    );
 
     const result = await service.getAggregatedHome();
 
@@ -113,7 +108,16 @@ describe('HomeService', () => {
       categoryId: 1,
       name: 'Decoración',
       description: 'Override home',
+      description2: 'Override 2',
       imageUrl: '/home-deco.jpg',
+      catalogs: [
+        {
+          id: 10,
+          name: 'Cat A',
+          slug: 'cat-a',
+          products: [{ id: 1, title: 'P', slug: 'p' }],
+        },
+      ],
     });
   });
 

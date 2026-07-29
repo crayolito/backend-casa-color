@@ -40,9 +40,9 @@ export class CategoriesController {
   }
 
   @Get('public/categories/:slug')
-  @ApiOkResponse({ description: 'Categoría por slug' })
+  @ApiOkResponse({ description: 'Categoría por slug con catálogos y productos' })
   async findBySlug(@Param('slug') slug: string) {
-    const data = await this.categoriesService.findBySlug(slug);
+    const data = await this.categoriesService.findBySlugWithCatalogs(slug);
     return { data };
   }
 

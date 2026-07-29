@@ -171,24 +171,20 @@ export const DEFAULT_HOME_NAV: HomeNavDto = {
     {
       id: 'nav-decoracion',
       label: 'DECORACIÓN',
-      destination: { type: 'page', slug: 'catalogos', name: 'Catálogos' },
       children: [
         {
           id: 'nav-decoracion-deco',
           label: 'LÍNEA DECO',
-          destination: { type: 'page', slug: 'catalogos', name: 'Catálogos' },
         },
       ],
     },
     {
       id: 'nav-industria',
       label: 'INDUSTRIA',
-      destination: { type: 'page', slug: 'catalogos', name: 'Catálogos' },
       children: [
         {
           id: 'nav-industria-tecno',
           label: 'LÍNEA TECNO',
-          destination: { type: 'page', slug: 'catalogos', name: 'Catálogos' },
         },
       ],
     },
@@ -206,11 +202,6 @@ export const DEFAULT_HOME_NAV: HomeNavDto = {
       id: 'nav-docs',
       label: 'DOCUMENTACIÓN',
       children: [
-        {
-          id: 'nav-docs-catalogos',
-          label: 'CATÁLOGOS',
-          destination: { type: 'page', slug: 'catalogos', name: 'Catálogos' },
-        },
         {
           id: 'nav-docs-cartas',
           label: 'CARTAS DE COLOR',
@@ -230,12 +221,6 @@ export const DEFAULT_HOME_NAV: HomeNavDto = {
           },
         },
       ],
-    },
-    {
-      id: 'nav-empresa',
-      label: 'EMPRESA',
-      destination: { type: 'page', slug: 'empresa', name: 'Empresa' },
-      children: [],
     },
     {
       id: 'nav-contacto',

@@ -20,6 +20,20 @@ describe('CatalogsService', () => {
     findBy: jest.fn(),
   };
 
+  const baseCatalog = {
+    id: 1,
+    categoryId: 1,
+    name: 'Latex',
+    slug: 'latex',
+    description: null,
+    imageUrl: null,
+    pdfUrl: null,
+    pdfButtonLabel: 'Descargar PDF',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    extraCategories: [] as Array<{ id: number; name: string; slug: string }>,
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
@@ -36,32 +50,43 @@ describe('CatalogsService', () => {
     categories.existsBy.mockResolvedValue(true);
     catalogs.findOne
       .mockResolvedValueOnce(null) // slug check
-      .mockResolvedValueOnce({
-        id: 1,
-        categoryId: 1,
-        name: 'Latex',
-        slug: 'latex',
-        description: null,
-        imageUrl: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        extraCategories: [],
-      });
-    catalogs.save.mockResolvedValue({
-      id: 1,
-      categoryId: 1,
-      name: 'Latex',
-      slug: 'latex',
-      description: null,
-      imageUrl: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      extraCategories: [],
-    });
+      .mockResolvedValueOnce({ ...baseCatalog });
+    catalogs.save.mockResolvedValue({ ...baseCatalog });
 
     const result = await service.create({ categoryId: 1, name: 'Latex' });
     expect(result.slug).toBe('latex');
     expect(result.extraCategoryIds).toEqual([]);
+    expect(result.pdfButtonLabel).toBe('Descargar PDF');
+    expect(result.pdfUrl).toBeNull();
+  });
+
+  it('create with pdfUrl and pdfButtonLabel', async () => {
+    categories.existsBy.mockResolvedValue(true);
+    const withPdf = {
+      ...baseCatalog,
+      pdfUrl: 'https://res.cloudinary.com/x/catalog.pdf',
+      pdfButtonLabel: 'Ver catálogo',
+    };
+    catalogs.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(withPdf);
+    catalogs.save.mockResolvedValue(withPdf);
+
+    const result = await service.create({
+      categoryId: 1,
+      name: 'Latex',
+      pdfUrl: 'https://res.cloudinary.com/x/catalog.pdf',
+      pdfButtonLabel: 'Ver catálogo',
+    });
+
+    expect(catalogs.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pdfUrl: 'https://res.cloudinary.com/x/catalog.pdf',
+        pdfButtonLabel: 'Ver catálogo',
+      }),
+    );
+    expect(result.pdfUrl).toBe('https://res.cloudinary.com/x/catalog.pdf');
+    expect(result.pdfButtonLabel).toBe('Ver catálogo');
   });
 
   it('create with extraCategoryIds syncs M:N', async () => {
@@ -72,14 +97,7 @@ describe('CatalogsService', () => {
     catalogs.findOne
       .mockResolvedValueOnce(null) // slug
       .mockResolvedValueOnce({
-        id: 1,
-        categoryId: 1,
-        name: 'Latex',
-        slug: 'latex',
-        description: null,
-        imageUrl: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
+        ...baseCatalog,
         extraCategories: [{ id: 2, name: 'Exteriores', slug: 'exteriores' }],
       });
     catalogs.save.mockImplementation(async (entity: Catalog) => ({
@@ -108,20 +126,36 @@ describe('CatalogsService', () => {
     categories.existsBy.mockResolvedValue(true);
     categories.findBy.mockResolvedValue([]); // none found
     catalogs.findOne.mockResolvedValue(null);
-    catalogs.save.mockResolvedValue({
-      id: 1,
-      categoryId: 1,
-      name: 'X',
-      slug: 'x',
-      description: null,
-      imageUrl: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      extraCategories: [],
-    });
+    catalogs.save.mockResolvedValue({ ...baseCatalog, name: 'X', slug: 'x' });
 
     await expect(
       service.create({ categoryId: 1, name: 'X', extraCategoryIds: [99] }),
     ).rejects.toBeInstanceOf(BusinessException);
+  });
+
+  it('findAllPublic maps productsCount from loadRelationCountAndMap', async () => {
+    const qb = {
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      loadRelationCountAndMap: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getManyAndCount: jest.fn().mockResolvedValue([
+        [{ ...baseCatalog, productsCount: 7 }],
+        1,
+      ]),
+    };
+    catalogs.createQueryBuilder.mockReturnValue(qb);
+
+    const result = await service.findAllPublic(1, 20);
+
+    expect(qb.loadRelationCountAndMap).toHaveBeenCalledWith(
+      'c.productsCount',
+      'c.products',
+    );
+    expect(result.data[0].productsCount).toBe(7);
+    expect(result.meta.total).toBe(1);
   });
 });

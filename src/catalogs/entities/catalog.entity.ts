@@ -51,6 +51,17 @@ export class Catalog {
   @Column({ name: 'image_url', type: 'text', nullable: true })
   imageUrl: string | null;
 
+  @Column({ name: 'pdf_url', type: 'text', nullable: true })
+  pdfUrl: string | null;
+
+  @Column({
+    name: 'pdf_button_label',
+    type: 'varchar',
+    length: 50,
+    default: 'Descargar PDF',
+  })
+  pdfButtonLabel: string;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

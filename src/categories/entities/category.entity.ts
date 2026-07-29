@@ -20,11 +20,11 @@ export class Category {
   @Column({ type: 'varchar', length: 160, unique: true })
   slug: string;
 
-  @Column({ name: 'short_description', type: 'varchar', length: 150, nullable: true })
-  shortDescription: string | null;
-
   @Column({ type: 'text', nullable: true })
   description: string | null;
+
+  @Column({ name: 'description_2', type: 'text', nullable: true })
+  description2: string | null;
 
   @Column({ name: 'image_url', type: 'text', nullable: true })
   imageUrl: string | null;

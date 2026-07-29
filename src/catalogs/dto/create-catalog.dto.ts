@@ -39,6 +39,21 @@ export class CreateCatalogDto {
   @IsUrl({ require_tld: false })
   imageUrl?: string;
 
+  @ApiPropertyOptional({ description: 'URL del PDF descargable del catálogo' })
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  pdfUrl?: string;
+
+  @ApiPropertyOptional({
+    example: 'Descargar PDF',
+    description: 'Texto del botón de descarga en la web pública',
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(50)
+  pdfButtonLabel?: string;
+
   @ApiPropertyOptional({
     description:
       'IDs de categorías adicionales (no incluye la principal). Max 20.',

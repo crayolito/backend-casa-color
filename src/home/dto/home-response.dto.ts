@@ -24,6 +24,7 @@ export class HomeResolvedCategoryDto {
   slug: string;
   displayOrder: number;
   description: string | null;
+  description2: string | null;
   imageUrl: string | null;
   catalogs: HomeCategoryCatalogRefDto[];
 }

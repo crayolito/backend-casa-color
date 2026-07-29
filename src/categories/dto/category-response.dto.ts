@@ -4,8 +4,8 @@ export class CategoryResponseDto {
   id: number;
   name: string;
   slug: string;
-  shortDescription: string | null;
   description: string | null;
+  description2: string | null;
   imageUrl: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -20,8 +20,8 @@ export class CategoryResponseDto {
       id: entity.id,
       name: entity.name,
       slug: entity.slug,
-      shortDescription: entity.shortDescription,
       description: entity.description,
+      description2: entity.description2,
       imageUrl: entity.imageUrl,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,

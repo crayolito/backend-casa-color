@@ -31,7 +31,9 @@ export class CatalogsService {
   ): Promise<{ data: CatalogResponseDto[]; meta: PaginatedMeta }> {
     const qb = this.catalogs
       .createQueryBuilder('c')
+      .leftJoinAndSelect('c.category', 'category')
       .leftJoinAndSelect('c.extraCategories', 'extra')
+      .loadRelationCountAndMap('c.productsCount', 'c.products')
       .orderBy('c.name', 'ASC')
       .addOrderBy('c.id', 'ASC')
       .skip((page - 1) * limit)
@@ -53,7 +55,12 @@ export class CatalogsService {
 
     const [rows, total] = await qb.getManyAndCount();
     return {
-      data: rows.map(CatalogResponseDto.fromEntity),
+      data: rows.map((row) =>
+        CatalogResponseDto.fromEntity(
+          row,
+          (row as Catalog & { productsCount?: number }).productsCount,
+        ),
+      ),
       meta: buildPaginatedMeta(page, limit, total),
     };
   }
@@ -61,7 +68,7 @@ export class CatalogsService {
   async findBySlug(slug: string): Promise<CatalogResponseDto> {
     const catalog = await this.catalogs.findOne({
       where: { slug },
-      relations: { extraCategories: true },
+      relations: { category: true, extraCategories: true },
     });
     if (!catalog) {
       throw new BusinessException(
@@ -84,6 +91,8 @@ export class CatalogsService {
       slug,
       description: dto.description ?? null,
       imageUrl: dto.imageUrl ?? null,
+      pdfUrl: dto.pdfUrl ?? null,
+      pdfButtonLabel: dto.pdfButtonLabel?.trim() || 'Descargar PDF',
     });
     const saved = await this.catalogs.save(catalog);
 
@@ -109,6 +118,11 @@ export class CatalogsService {
     if (dto.description !== undefined)
       catalog.description = dto.description ?? null;
     if (dto.imageUrl !== undefined) catalog.imageUrl = dto.imageUrl ?? null;
+    if (dto.pdfUrl !== undefined) catalog.pdfUrl = dto.pdfUrl ?? null;
+    if (dto.pdfButtonLabel !== undefined) {
+      catalog.pdfButtonLabel =
+        dto.pdfButtonLabel?.trim() || 'Descargar PDF';
+    }
 
     await this.catalogs.save(catalog);
 
@@ -127,7 +141,7 @@ export class CatalogsService {
   private async findByIdAdmin(id: number): Promise<CatalogResponseDto> {
     const catalog = await this.catalogs.findOne({
       where: { id },
-      relations: { extraCategories: true },
+      relations: { category: true, extraCategories: true },
     });
     if (!catalog) {
       throw new BusinessException(
@@ -142,7 +156,7 @@ export class CatalogsService {
   private async findEntityById(id: number): Promise<Catalog> {
     const catalog = await this.catalogs.findOne({
       where: { id },
-      relations: { extraCategories: true },
+      relations: { category: true, extraCategories: true },
     });
     if (!catalog) {
       throw new BusinessException(

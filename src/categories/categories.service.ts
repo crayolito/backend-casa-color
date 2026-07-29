@@ -8,16 +8,26 @@ import {
 import { BusinessException } from '../common/errors/business.exception';
 import { ErrorCodes } from '../common/errors/error-codes';
 import { slugify } from '../common/utils/slugify';
+import { Catalog } from '../catalogs/entities/catalog.entity';
+import { Product } from '../products/entities/product.entity';
 import { Category } from './entities/category.entity';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 import { CategoryResponseDto } from './dto/category-response.dto';
+import {
+  CategoryCatalogRefDto,
+  CategoryDetailDto,
+} from './dto/category-detail.dto';
 
 @Injectable()
 export class CategoriesService {
   constructor(
     @InjectRepository(Category)
     private readonly categories: Repository<Category>,
+    @InjectRepository(Catalog)
+    private readonly catalogs: Repository<Catalog>,
+    @InjectRepository(Product)
+    private readonly products: Repository<Product>,
   ) {}
 
   async findAllPublic(
@@ -61,6 +71,110 @@ export class CategoriesService {
     return CategoryResponseDto.fromEntity(category);
   }
 
+  /**
+   * Detalle público: categoría + catálogos (principal o extra) + productos activos.
+   */
+  async findBySlugWithCatalogs(slug: string): Promise<CategoryDetailDto> {
+    const category = await this.categories.findOne({ where: { slug } });
+    if (!category) {
+      throw new BusinessException(
+        ErrorCodes.CATEGORY_NOT_FOUND,
+        'Categoría no encontrada',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    const byCategory = await this.getCatalogTreesForCategoryIds([category.id]);
+    const catalogs = byCategory.get(category.id) ?? [];
+    return CategoryDetailDto.fromEntityWithCatalogs(
+      category,
+      catalogs,
+      catalogs.length,
+    );
+  }
+
+  /**
+   * Árbol catálogos→productos por categoría (principal o extra M:N).
+   * Usado por el home y por el detalle público de categoría.
+   */
+  async getCatalogTreesForCategoryIds(
+    categoryIds: number[],
+  ): Promise<Map<number, CategoryCatalogRefDto[]>> {
+    const result = new Map<number, CategoryCatalogRefDto[]>();
+    if (categoryIds.length === 0) {
+      return result;
+    }
+
+    const catalogs = await this.catalogs
+      .createQueryBuilder('c')
+      .leftJoinAndSelect('c.extraCategories', 'extra')
+      .where('c.categoryId IN (:...ids)', { ids: categoryIds })
+      .orWhere('extra.id IN (:...ids)', { ids: categoryIds })
+      .orderBy('c.name', 'ASC')
+      .addOrderBy('c.id', 'ASC')
+      .getMany();
+
+    const catalogIds = [...new Set(catalogs.map((c) => c.id))];
+    const productsByCatalog = new Map<
+      number,
+      Array<{ id: number; title: string; slug: string }>
+    >();
+
+    if (catalogIds.length > 0) {
+      const mnProducts = await this.products
+        .createQueryBuilder('p')
+        .innerJoinAndSelect('p.catalogs', 'pc')
+        .where('pc.id IN (:...catalogIds)', { catalogIds })
+        .andWhere('p.isActive = :active', { active: true })
+        .orderBy('p.displayOrder', 'ASC')
+        .addOrderBy('p.id', 'ASC')
+        .getMany();
+
+      for (const p of mnProducts) {
+        for (const cat of p.catalogs ?? []) {
+          if (!catalogIds.includes(cat.id)) continue;
+          const list = productsByCatalog.get(cat.id) ?? [];
+          if (!list.some((x) => x.id === p.id)) {
+            list.push({ id: p.id, title: p.title, slug: p.slug });
+          }
+          productsByCatalog.set(cat.id, list);
+        }
+      }
+
+      const primaryProducts = await this.products.find({
+        where: { catalogId: In(catalogIds), isActive: true },
+        select: ['id', 'title', 'slug', 'displayOrder', 'catalogId'],
+        order: { displayOrder: 'ASC', id: 'ASC' },
+      });
+      for (const p of primaryProducts) {
+        const list = productsByCatalog.get(p.catalogId) ?? [];
+        if (!list.some((x) => x.id === p.id)) {
+          list.push({ id: p.id, title: p.title, slug: p.slug });
+        }
+        productsByCatalog.set(p.catalogId, list);
+      }
+    }
+
+    for (const categoryId of categoryIds) {
+      const catCatalogs = catalogs.filter(
+        (c) =>
+          c.categoryId === categoryId ||
+          (c.extraCategories ?? []).some((e) => e.id === categoryId),
+      );
+      result.set(
+        categoryId,
+        catCatalogs.map((c) => ({
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          imageUrl: c.imageUrl ?? null,
+          products: productsByCatalog.get(c.id) ?? [],
+        })),
+      );
+    }
+
+    return result;
+  }
+
   async findByIds(ids: number[]): Promise<Category[]> {
     if (ids.length === 0) {
       return [];
@@ -75,8 +189,8 @@ export class CategoriesService {
     const category = this.categories.create({
       name: dto.name,
       slug,
-      shortDescription: dto.shortDescription ?? null,
       description: dto.description ?? null,
+      description2: dto.description2 ?? null,
       imageUrl: dto.imageUrl ?? null,
     });
     const saved = await this.categories.save(category);
@@ -94,10 +208,10 @@ export class CategoriesService {
       category.slug = dto.slug;
     }
     if (dto.name !== undefined) category.name = dto.name;
-    if (dto.shortDescription !== undefined)
-      category.shortDescription = dto.shortDescription ?? null;
     if (dto.description !== undefined)
       category.description = dto.description ?? null;
+    if (dto.description2 !== undefined)
+      category.description2 = dto.description2 ?? null;
     if (dto.imageUrl !== undefined) category.imageUrl = dto.imageUrl ?? null;
 
     const saved = await this.categories.save(category);

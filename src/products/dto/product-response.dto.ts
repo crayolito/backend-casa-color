@@ -7,8 +7,10 @@ export class ProductResponseDto {
   catalogs: Array<{
     id: number;
     name: string;
+    slug: string;
     categoryId: number;
     categoryName: string;
+    categorySlug: string;
   }>;
   title: string;
   slug: string;
@@ -61,20 +63,19 @@ export class ProductResponseDto {
       .map((c) => ({
         id: c.id,
         name: c.name,
+        slug: c.slug,
         categoryId: c.categoryId,
         categoryName: c.category?.name ?? '',
+        categorySlug: c.category?.slug ?? '',
       }));
 
     const colors = (entity.colors ?? [])
       .slice()
       .sort((a, b) => a.displayOrder - b.displayOrder);
 
-    const primaryCatalogId =
-      catalogs[0]?.id ?? entity.catalogId;
-
     return {
       id: entity.id,
-      catalogId: primaryCatalogId,
+      catalogId: entity.catalogId,
       catalogs:
         catalogs.length > 0
           ? catalogs
@@ -83,8 +84,10 @@ export class ProductResponseDto {
                 {
                   id: entity.catalog.id,
                   name: entity.catalog.name,
+                  slug: entity.catalog.slug,
                   categoryId: entity.catalog.categoryId,
                   categoryName: entity.catalog.category?.name ?? '',
+                  categorySlug: entity.catalog.category?.slug ?? '',
                 },
               ]
             : [],

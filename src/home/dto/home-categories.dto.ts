@@ -22,12 +22,19 @@ export class HomeCategoryItemDto {
   @Min(0)
   displayOrder: number;
 
-  /** Descripción específica del home (override). */
+  /** Descripción 1 específica del home (override). */
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   @MaxLength(2000)
   description?: string;
+
+  /** Descripción 2 específica del home (override). */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description2?: string;
 
   /** Imagen específica del home (override). */
   @ApiPropertyOptional()
