@@ -161,4 +161,77 @@ describe('Casa Color API (e2e)', () => {
       .expect(200);
     expect(res.body.data.value.email).toBe('info@casacolor.local');
   });
+
+  it('GET /public/empresa returns defaults when unset', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/public/empresa')
+      .expect(200);
+    expect(res.body.data.hero).toBeDefined();
+    expect(res.body.data.sections.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('PUT /admin/empresa without token → 401', async () => {
+    await request(app.getHttpServer())
+      .put('/admin/empresa')
+      .send({
+        hero: { imageUrl: '' },
+        sections: [
+          {
+            id: 'sec-1',
+            title: 'Historia',
+            descriptionHtml: '<p>x</p>',
+            sortOrder: 0,
+          },
+        ],
+      })
+      .expect(401);
+  });
+
+  it('PUT /admin/empresa happy path + rejects invalid titleColor', async () => {
+    await request(app.getHttpServer())
+      .put('/admin/empresa')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        hero: {
+          imageUrl: 'https://cdn.example/hero.jpg',
+        },
+        sections: [
+          {
+            id: 'sec-e2e',
+            title: 'Historia E2E',
+            titleColor: '#dd3333',
+            descriptionHtml: '<p>Historia</p>',
+            sideImageUrl: 'https://cdn.example/side.jpg',
+            sortOrder: 0,
+          },
+        ],
+      })
+      .expect(200);
+
+    const publicRes = await request(app.getHttpServer())
+      .get('/public/empresa')
+      .expect(200);
+    expect(publicRes.body.data.hero.imageUrl).toBe(
+      'https://cdn.example/hero.jpg',
+    );
+    expect(publicRes.body.data.hero.heading).toBeUndefined();
+    expect(publicRes.body.data.sections[0].title).toBe('Historia E2E');
+
+    await request(app.getHttpServer())
+      .put('/admin/empresa')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        hero: { imageUrl: '' },
+        sections: [
+          {
+            id: 'sec-bad',
+            title: 'Bad color',
+            titleColor: 'not-a-hex',
+            descriptionHtml: '<p>x</p>',
+            sortOrder: 0,
+          },
+        ],
+      })
+      .expect(400);
+  });
 });

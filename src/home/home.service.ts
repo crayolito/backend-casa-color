@@ -188,7 +188,7 @@ export class HomeService {
           displayOrder: item.displayOrder,
           description: item.description ?? cat.description ?? null,
           description2: item.description2 ?? cat.description2 ?? null,
-          imageUrl: item.imageUrl ?? cat.imageUrl ?? null,
+          imageUrl: cat.cardImageUrl ?? null,
           catalogs,
         };
       })

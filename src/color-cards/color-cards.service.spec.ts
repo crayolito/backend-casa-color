@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { BusinessException } from '../common/errors/business.exception';
+import { ErrorCodes } from '../common/errors/error-codes';
 import { ColorCard } from './entities/color-card.entity';
 import { ColorCardsService } from './color-cards.service';
 
@@ -9,6 +10,7 @@ describe('ColorCardsService', () => {
   const colorCards = {
     findAndCount: jest.fn(),
     findOne: jest.fn(),
+    count: jest.fn(),
     create: jest.fn((x) => x),
     save: jest.fn(),
     remove: jest.fn(),
@@ -29,6 +31,7 @@ describe('ColorCardsService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    colorCards.count.mockResolvedValue(2);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ColorCardsService,
@@ -39,6 +42,7 @@ describe('ColorCardsService', () => {
   });
 
   it('create happy path', async () => {
+    colorCards.count.mockResolvedValue(2);
     colorCards.save.mockResolvedValue({ ...baseCard });
 
     const result = await service.create({
@@ -60,6 +64,17 @@ describe('ColorCardsService', () => {
     expect(result.titleStrong).toBe('Color');
     expect(result.buttonLabel).toBe('Descargar');
     expect(result.pdfUrl).toBeNull();
+  });
+
+  it('create throws when already at max 4', async () => {
+    colorCards.count.mockResolvedValue(4);
+
+    await expect(
+      service.create({ titlePrefix: 'A', titleStrong: 'B' }),
+    ).rejects.toMatchObject({
+      code: ErrorCodes.COLOR_CARDS_LIMIT,
+    });
+    expect(colorCards.save).not.toHaveBeenCalled();
   });
 
   it('findAllPublic orders by sortOrder and maps meta', async () => {
@@ -89,7 +104,17 @@ describe('ColorCardsService', () => {
 
   it('remove with missing id throws BusinessException', async () => {
     colorCards.findOne.mockResolvedValue(null);
+    colorCards.count.mockResolvedValue(3);
 
     await expect(service.remove(999)).rejects.toBeInstanceOf(BusinessException);
+  });
+
+  it('remove throws when at minimum 2', async () => {
+    colorCards.count.mockResolvedValue(2);
+
+    await expect(service.remove(1)).rejects.toMatchObject({
+      code: ErrorCodes.COLOR_CARDS_LIMIT,
+    });
+    expect(colorCards.remove).not.toHaveBeenCalled();
   });
 });

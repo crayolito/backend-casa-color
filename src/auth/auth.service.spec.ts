@@ -18,7 +18,7 @@ describe('AuthService', () => {
     signAsync: jest.fn(),
   };
   const config = {
-    getOrThrow: jest.fn().mockReturnValue('15m'),
+    getOrThrow: jest.fn().mockReturnValue('24h'),
   };
 
   beforeEach(async () => {
@@ -49,7 +49,7 @@ describe('AuthService', () => {
       password: 'AdminCasaColor12',
     });
 
-    expect(result).toEqual({ accessToken: 'token-abc', expiresIn: '15m' });
+    expect(result).toEqual({ accessToken: 'token-abc', expiresIn: '24h' });
     expect(jwtService.signAsync).toHaveBeenCalledWith({
       sub: 1,
       email: 'admin@casacolor.local',

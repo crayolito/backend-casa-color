@@ -36,7 +36,7 @@ export class HomeCategoryItemDto {
   @MaxLength(2000)
   description2?: string;
 
-  /** Imagen específica del home (override). */
+  /** Imagen específica del home (legacy, ignorada al resolver: se usa cardImageUrl). */
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

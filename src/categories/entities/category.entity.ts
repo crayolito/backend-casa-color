@@ -26,8 +26,11 @@ export class Category {
   @Column({ name: 'description_2', type: 'text', nullable: true })
   description2: string | null;
 
-  @Column({ name: 'image_url', type: 'text', nullable: true })
-  imageUrl: string | null;
+  @Column({ name: 'cover_image_url', type: 'text', nullable: true })
+  coverImageUrl: string | null;
+
+  @Column({ name: 'card_image_url', type: 'text', nullable: true })
+  cardImageUrl: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

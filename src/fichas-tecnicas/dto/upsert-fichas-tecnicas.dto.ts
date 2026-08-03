@@ -21,16 +21,21 @@ export class FichasTecnicasCategoryDto {
   @ApiPropertyOptional({
     nullable: true,
     example: 'https://res.cloudinary.com/…/home/linea-deco.jpg',
+    description: 'Ignorado: se toma la imagen de la categoría',
   })
   @IsOptional()
   @IsString()
   @MaxLength(2000)
   imageUrl?: string | null;
 
-  @ApiProperty({ example: 'Línea Deco' })
+  @ApiPropertyOptional({
+    example: 'Línea Deco',
+    description: 'Ignorado: se toma el nombre de la categoría',
+  })
+  @IsOptional()
   @IsString()
   @MaxLength(150)
-  label: string;
+  label?: string;
 }
 
 export class UpsertFichasTecnicasDto {

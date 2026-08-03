@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { createHash } from 'crypto';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Catalog } from '../catalogs/entities/catalog.entity';
 import {
@@ -86,30 +87,23 @@ export class ProductsService {
     includeInactive: boolean,
     isActiveFilter?: boolean,
   ): Promise<{ data: ProductResponseDto[]; meta: PaginatedMeta }> {
-    const qb = this.products
+    // 1) Paginar IDs sin joins de colecciones (evita producto cartesiano N×M×K).
+    const idsQb = this.products
       .createQueryBuilder('p')
-      .leftJoinAndSelect('p.presentations', 'presentations')
-      .leftJoinAndSelect('p.finishes', 'finishes')
-      .leftJoinAndSelect('p.colors', 'colors')
-      .leftJoinAndSelect('p.sections', 'sections')
-      .leftJoinAndSelect('p.images', 'images')
-      .leftJoinAndSelect('p.catalogs', 'catalogs')
-      .leftJoinAndSelect('catalogs.category', 'catalogCategory')
-      .leftJoinAndSelect('p.catalog', 'primaryCatalog')
-      .leftJoinAndSelect('primaryCatalog.category', 'primaryCategory')
+      .select(['p.id', 'p.displayOrder'])
       .orderBy('p.displayOrder', 'ASC')
       .addOrderBy('p.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit);
 
     if (!includeInactive) {
-      qb.where('p.isActive = :active', { active: true });
+      idsQb.where('p.isActive = :active', { active: true });
     } else if (isActiveFilter === true || isActiveFilter === false) {
-      qb.where('p.isActive = :active', { active: isActiveFilter });
+      idsQb.where('p.isActive = :active', { active: isActiveFilter });
     }
 
     if (catalogId) {
-      qb.andWhere(
+      idsQb.andWhere(
         `EXISTS (
           SELECT 1 FROM product_catalogs pc
           WHERE pc.product_id = p.id AND pc.catalog_id = :catalogId
@@ -118,7 +112,7 @@ export class ProductsService {
       );
     }
     if (categoryId) {
-      qb.andWhere(
+      idsQb.andWhere(
         `(EXISTS (
           SELECT 1 FROM product_catalogs pc
           INNER JOIN catalogs c ON c.id = pc.catalog_id
@@ -138,14 +132,32 @@ export class ProductsService {
       );
     }
     if (search?.trim()) {
-      qb.andWhere('p.title ILIKE :search', {
+      idsQb.andWhere('p.title ILIKE :search', {
         search: `%${search.trim()}%`,
       });
     }
 
-    const [rows, total] = await qb.getManyAndCount();
+    const [idRows, total] = await idsQb.getManyAndCount();
+    const ids = idRows.map((row) => row.id);
+    if (ids.length === 0) {
+      return {
+        data: [],
+        meta: buildPaginatedMeta(page, limit, total),
+      };
+    }
+
+    // 2) Cargar relaciones solo para la página actual.
+    const rows = await this.products.find({
+      where: { id: In(ids) },
+      relations: [...PRODUCT_RELATIONS],
+    });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const ordered = ids
+      .map((id) => byId.get(id))
+      .filter((row): row is Product => row !== undefined);
+
     return {
-      data: rows.map(ProductResponseDto.fromEntity),
+      data: ordered.map(ProductResponseDto.fromEntity),
       meta: buildPaginatedMeta(page, limit, total),
     };
   }
@@ -163,6 +175,15 @@ export class ProductsService {
       );
     }
     return ProductResponseDto.fromEntity(product);
+  }
+
+  /** Lookup admin: match por slug sin filtrar isActive. */
+  async findIdBySlug(slug: string): Promise<number | null> {
+    const product = await this.products.findOne({
+      where: { slug },
+      select: ['id'],
+    });
+    return product?.id ?? null;
   }
 
   async create(dto: CreateProductDto): Promise<ProductResponseDto> {
@@ -411,7 +432,7 @@ export class ProductsService {
             manager.create(ProductImage, {
               productId,
               url: i.url,
-              publicId: i.publicId,
+              publicId: i.publicId?.trim() || inferPublicIdFromUrl(i.url),
               isMain: hasMain ? !!i.isMain : index === 0,
               displayOrder: i.displayOrder ?? index,
             }),
@@ -434,4 +455,15 @@ export class ProductsService {
       );
     }
   }
+}
+
+function inferPublicIdFromUrl(url: string): string {
+  try {
+    const segments = new URL(url).pathname.split('/').filter(Boolean);
+    const last = segments[segments.length - 1];
+    if (last && last.length <= 255) return last;
+  } catch {
+    /* fall through */
+  }
+  return createHash('sha256').update(url).digest('hex').slice(0, 16);
 }

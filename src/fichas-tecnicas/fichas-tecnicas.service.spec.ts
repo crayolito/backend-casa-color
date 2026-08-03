@@ -34,12 +34,14 @@ describe('FichasTecnicasService', () => {
   };
 
   const productsQb = {
-    innerJoinAndSelect: jest.fn().mockReturnThis(),
+    innerJoin: jest.fn().mockReturnThis(),
+    select: jest.fn().mockReturnThis(),
+    addSelect: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
     andWhere: jest.fn().mockReturnThis(),
     orderBy: jest.fn().mockReturnThis(),
     addOrderBy: jest.fn().mockReturnThis(),
-    getMany: jest.fn(),
+    getRawMany: jest.fn(),
   };
 
   const products = {
@@ -50,7 +52,7 @@ describe('FichasTecnicasService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     catalogsQb.getMany.mockResolvedValue([]);
-    productsQb.getMany.mockResolvedValue([]);
+    productsQb.getRawMany.mockResolvedValue([]);
     products.find.mockResolvedValue([]);
 
     const module: TestingModule = await Test.createTestingModule({
@@ -82,9 +84,9 @@ describe('FichasTecnicasService', () => {
       },
     ]);
     categories.find.mockResolvedValue([
-      { id: 1, name: 'Deco', slug: 'deco' },
-      { id: 2, name: 'Tecno', slug: 'tecno' },
-      { id: 3, name: 'Art', slug: 'art' },
+      { id: 1, name: 'Deco', slug: 'deco', cardImageUrl: 'https://cdn.example/deco-cat.jpg', coverImageUrl: null },
+      { id: 2, name: 'Tecno', slug: 'tecno', cardImageUrl: null, coverImageUrl: null },
+      { id: 3, name: 'Art', slug: 'art', cardImageUrl: 'https://cdn.example/art.jpg', coverImageUrl: null },
     ]);
     catalogsQb.getMany.mockResolvedValue([
       {
@@ -95,13 +97,13 @@ describe('FichasTecnicasService', () => {
         extraCategories: [],
       },
     ]);
-    productsQb.getMany.mockResolvedValue([
+    productsQb.getRawMany.mockResolvedValue([
       {
         id: 100,
         title: 'EMI-25',
         slug: 'emi-25',
+        catalogId: 10,
         technicalSheetUrl: 'https://cdn.example/emi-25.pdf',
-        catalogs: [{ id: 10 }],
       },
     ]);
 
@@ -112,9 +114,15 @@ describe('FichasTecnicasService', () => {
     expect(result.categories).toHaveLength(3);
     expect(result.categories[0]).toMatchObject({
       categoryId: 1,
-      label: 'Línea Deco',
+      label: 'Deco',
+      imageUrl: 'https://cdn.example/deco-cat.jpg',
       slug: 'deco',
       name: 'Deco',
+    });
+    expect(result.categories[2]).toMatchObject({
+      categoryId: 3,
+      label: 'Art',
+      imageUrl: 'https://cdn.example/art.jpg',
     });
     expect(result.categories[0].catalogs).toEqual([
       {
@@ -166,9 +174,9 @@ describe('FichasTecnicasService', () => {
 
   it('upsert happy path persists setting and returns public payload', async () => {
     categories.find.mockResolvedValue([
-      { id: 1, name: 'Deco', slug: 'deco' },
-      { id: 2, name: 'Tecno', slug: 'tecno' },
-      { id: 3, name: 'Art', slug: 'art' },
+      { id: 1, name: 'Deco', slug: 'deco', cardImageUrl: 'https://cdn.example/deco.jpg', coverImageUrl: null },
+      { id: 2, name: 'Tecno', slug: 'tecno', cardImageUrl: null, coverImageUrl: null },
+      { id: 3, name: 'Art', slug: 'art', cardImageUrl: null, coverImageUrl: null },
     ]);
     siteSettings.upsert.mockResolvedValue({ key: 'fichas_tecnicas', value: {} });
     siteSettings.findManyByKeys.mockResolvedValue([
@@ -178,9 +186,9 @@ describe('FichasTecnicasService', () => {
           heroImageUrl: null,
           heading: 'Fichas Técnicas',
           categories: [
-            { categoryId: 1, label: 'A', imageUrl: null },
-            { categoryId: 2, label: 'B', imageUrl: null },
-            { categoryId: 3, label: 'C', imageUrl: null },
+            { categoryId: 1, label: 'Deco', imageUrl: 'https://cdn.example/deco.jpg' },
+            { categoryId: 2, label: 'Tecno', imageUrl: null },
+            { categoryId: 3, label: 'Art', imageUrl: null },
           ],
         },
       },
@@ -190,9 +198,9 @@ describe('FichasTecnicasService', () => {
       heading: 'Fichas Técnicas',
       heroImageUrl: null,
       categories: [
-        { categoryId: 1, label: 'A' },
-        { categoryId: 2, label: 'B' },
-        { categoryId: 3, label: 'C' },
+        { categoryId: 1 },
+        { categoryId: 2 },
+        { categoryId: 3 },
       ],
     });
 
@@ -200,10 +208,18 @@ describe('FichasTecnicasService', () => {
       value: expect.objectContaining({
         heading: 'Fichas Técnicas',
         categories: expect.arrayContaining([
-          expect.objectContaining({ categoryId: 1, label: 'A' }),
+          expect.objectContaining({
+            categoryId: 1,
+            label: 'Deco',
+            imageUrl: 'https://cdn.example/deco.jpg',
+          }),
         ]),
       }),
     });
     expect(result.categories).toHaveLength(3);
+    expect(result.categories[0]).toMatchObject({
+      label: 'Deco',
+      imageUrl: 'https://cdn.example/deco.jpg',
+    });
   });
 });

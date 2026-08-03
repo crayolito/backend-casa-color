@@ -51,14 +51,14 @@ export const DEFAULT_HOME_BANNER: HomeBannerDto = {
   slides: [
     {
       id: 'slide-art-1',
-      imageUrl: '/img/slides/slide-linea-art-9.jpg',
+      imageUrl: '/img/img-auxiliar2.jpg',
       title: 'Línea Art',
       textPosition: 'top',
       scheme: 'dark',
     },
     {
       id: 'slide-deco-1',
-      imageUrl: '/img/slides/slide-linea-deco-4.jpg',
+      imageUrl: '/img/img-auxiliar2.jpg',
       title: 'Línea Deco',
       buttonText: 'Ver gama',
       textPosition: 'top',
@@ -66,56 +66,10 @@ export const DEFAULT_HOME_BANNER: HomeBannerDto = {
     },
     {
       id: 'slide-tecno-1',
-      imageUrl: '/img/slides/slide-linea-tecno-1.jpg',
+      imageUrl: '/img/img-auxiliar2.jpg',
       title: 'Línea Tecno',
       buttonText: 'Ver gama',
       textPosition: 'top',
-      scheme: 'dark',
-    },
-    {
-      id: 'slide-art-2',
-      imageUrl: '/img/slides/slide-linea-art-8.jpg',
-      title: 'Línea Art',
-      textPosition: 'bottom',
-      scheme: 'dark',
-    },
-    {
-      id: 'slide-deco-2',
-      imageUrl: '/img/slides/linea-deco-imagen-destacada.jpg',
-      title: 'Línea Deco',
-      buttonText: 'Ver gama',
-      textPosition: 'top',
-      scheme: 'dark',
-    },
-    {
-      id: 'slide-tecno-2',
-      imageUrl: '/img/slides/slide-linea-tecno-2.jpg',
-      title: 'Línea Tecno',
-      buttonText: 'Ver gama',
-      textPosition: 'middle',
-      scheme: 'light',
-    },
-    {
-      id: 'slide-art-3',
-      imageUrl: '/img/slides/slide-linea-art-7.jpg',
-      title: 'Línea Art',
-      textPosition: 'bottom',
-      scheme: 'light',
-    },
-    {
-      id: 'slide-deco-3',
-      imageUrl: '/img/slides/slide-linea-deco-5.jpg',
-      title: 'Línea Deco',
-      buttonText: 'Ver gama',
-      textPosition: 'bottom',
-      scheme: 'dark',
-    },
-    {
-      id: 'slide-tecno-3',
-      imageUrl: '/img/slides/slide-linea-tecno-4.jpg',
-      title: 'Línea Tecno',
-      buttonText: 'Ver gama',
-      textPosition: 'middle',
       scheme: 'dark',
     },
   ],
@@ -134,25 +88,25 @@ export const DEFAULT_HOME_FOOTER: HomeFooterDto = {
   topImageUrl: '/img/decor/red-paint.png',
   logoUrl: '/img/casa-color-logo.jpg',
   address: [
-    'Polígono Industrial Sur 8',
-    'Avenida Sonella 127',
-    '12200 ONDA',
-    'Castellón · Spain',
+    'Av. 6 de Agosto esq. Belisario Salinas',
+    'Sopocachi, La Paz',
+    'Bolivia',
   ],
-  phones: ['964 431 110', '964 444 145', '964 521 387'],
+  phones: ['+591 2 2421800', '+591 3 3432200', '+591 4 4451100'],
   legalLinks: [
     { label: 'Empresa', href: '/empresa' },
-    { label: 'Aviso Legal', href: '#' },
-    { label: 'Política Protección de Datos', href: '#' },
+    { label: 'Catálogos', href: '/catalogos' },
+    { label: 'Aviso Legal', href: '/aviso-legal' },
+    { label: 'Política de Datos', href: '/politica-de-datos' },
     { label: 'Contacto', href: '/contacto' },
   ],
   social: {
-    instagram: { url: '', show: false },
+    instagram: { url: 'https://www.instagram.com/casacolor.bo', show: true },
     tiktok: { url: '', show: false },
-    facebook: { url: '', show: false },
+    facebook: { url: 'https://www.facebook.com/casacolor.bo', show: true },
   },
   copyright: {
-    text: '© 2026 José Alejandro Sahonero Salas',
+    text: '© 2026 Casa Color Bolivia',
     designBy: 'Crayolito',
     designByHref: '',
   },
@@ -160,43 +114,61 @@ export const DEFAULT_HOME_FOOTER: HomeFooterDto = {
 
 export const DEFAULT_HOME_FLOATING: HomeFloatingDto = {
   whatsapp: {
-    enabled: false,
-    phone: '',
-    message: 'Hola, quiero información',
+    enabled: true,
+    phone: '59122421800',
+    message: 'Hola Casa Color, quiero información sobre productos',
   },
 };
 
 export const DEFAULT_HOME_NAV: HomeNavDto = {
   items: [
     {
-      id: 'nav-decoracion',
-      label: 'DECORACIÓN',
+      id: 'nav-productos',
+      label: 'PRODUCTOS',
       children: [
         {
-          id: 'nav-decoracion-deco',
-          label: 'LÍNEA DECO',
+          id: 'nav-prod-interiores',
+          label: 'PINTURAS INTERIORES',
+          destination: {
+            type: 'category',
+            slug: 'pinturas-interiores',
+            name: 'Pinturas Interiores',
+          },
+        },
+        {
+          id: 'nav-prod-exteriores',
+          label: 'PINTURAS EXTERIORES',
+          destination: {
+            type: 'category',
+            slug: 'pinturas-exteriores',
+            name: 'Pinturas Exteriores',
+          },
+        },
+        {
+          id: 'nav-prod-esmaltes',
+          label: 'ESMALTES',
+          destination: {
+            type: 'category',
+            slug: 'esmaltes',
+            name: 'Esmaltes',
+          },
+        },
+        {
+          id: 'nav-prod-maderas',
+          label: 'MADERAS',
+          destination: {
+            type: 'category',
+            slug: 'maderas',
+            name: 'Maderas',
+          },
         },
       ],
     },
     {
-      id: 'nav-industria',
-      label: 'INDUSTRIA',
-      children: [
-        {
-          id: 'nav-industria-tecno',
-          label: 'LÍNEA TECNO',
-        },
-      ],
-    },
-    {
-      id: 'nav-arte',
-      label: 'ARTE',
-      children: [
-        {
-          id: 'nav-arte-dev',
-          label: 'EN DESARROLLO',
-        },
-      ],
+      id: 'nav-catalogos',
+      label: 'CATÁLOGOS',
+      destination: { type: 'page', slug: 'catalogos', name: 'Catálogos' },
+      children: [],
     },
     {
       id: 'nav-docs',
@@ -221,6 +193,12 @@ export const DEFAULT_HOME_NAV: HomeNavDto = {
           },
         },
       ],
+    },
+    {
+      id: 'nav-empresa',
+      label: 'EMPRESA',
+      destination: { type: 'page', slug: 'empresa', name: 'Empresa' },
+      children: [],
     },
     {
       id: 'nav-contacto',

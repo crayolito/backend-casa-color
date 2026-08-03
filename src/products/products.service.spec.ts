@@ -11,6 +11,7 @@ describe('ProductsService', () => {
   const products = {
     findAndCount: jest.fn(),
     findOne: jest.fn(),
+    find: jest.fn(),
     remove: jest.fn(),
   };
   const catalogs = {
@@ -35,6 +36,7 @@ describe('ProductsService', () => {
 
   const collectedWhere: string[] = [];
   const chainable = {
+    select: jest.fn().mockReturnThis(),
     leftJoinAndSelect: jest.fn().mockReturnThis(),
     innerJoin: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
@@ -212,11 +214,28 @@ describe('ProductsService', () => {
     );
   });
 
+  it('findIdBySlug returns id for inactive product (admin match)', async () => {
+    products.findOne.mockResolvedValue({ id: 42 });
+    await expect(service.findIdBySlug('inactive-slug')).resolves.toBe(42);
+    expect(products.findOne).toHaveBeenCalledWith({
+      where: { slug: 'inactive-slug' },
+      select: ['id'],
+    });
+  });
+
+  it('findIdBySlug returns null when missing', async () => {
+    products.findOne.mockResolvedValue(null);
+    await expect(service.findIdBySlug('nope')).resolves.toBeNull();
+  });
+
   it('findAllPublic applies search + categoryId filters', async () => {
     (chainable.getManyAndCount as jest.Mock).mockResolvedValue([[], 0]);
 
     await service.findAllPublic(1, 20, undefined, 5, 'latex');
 
+    expect(chainable.select).toHaveBeenCalled();
+    expect(chainable.leftJoinAndSelect).not.toHaveBeenCalled();
+    expect(products.find).not.toHaveBeenCalled();
     expect(
       collectedWhere.some((c) => c.includes('catalog_categories') || c.includes('category_id')),
     ).toBe(true);
@@ -237,6 +256,24 @@ describe('ProductsService', () => {
     await service.findAllAdmin(1, 16, undefined, undefined, undefined, false);
 
     expect(chainable.where).toHaveBeenCalled();
+  });
+
+  it('findAllPublic loads relations only for page ids (no cartesian join)', async () => {
+    (chainable.getManyAndCount as jest.Mock).mockResolvedValue([
+      [{ id: 10 }, { id: 11 }],
+      2,
+    ]);
+    products.find.mockResolvedValue([
+      productEntity({ id: 11, title: 'B', slug: 'b' }),
+      productEntity({ id: 10, title: 'A', slug: 'a' }),
+    ]);
+
+    const result = await service.findAllPublic(1, 20);
+
+    expect(chainable.leftJoinAndSelect).not.toHaveBeenCalled();
+    expect(products.find).toHaveBeenCalled();
+    expect(result.data.map((p) => p.id)).toEqual([10, 11]);
+    expect(result.meta.total).toBe(2);
   });
 
   it('findByIdAdmin returns product even if inactive', async () => {

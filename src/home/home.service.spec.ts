@@ -79,7 +79,8 @@ describe('HomeService', () => {
         slug: 'decoracion',
         description: 'Desc BD',
         description2: 'Desc 2 BD',
-        imageUrl: '/bd.jpg',
+        cardImageUrl: '/bd.jpg',
+        coverImageUrl: null,
       },
     ]);
     categoriesService.getCatalogTreesForCategoryIds.mockResolvedValue(
@@ -109,7 +110,7 @@ describe('HomeService', () => {
       name: 'Decoración',
       description: 'Override home',
       description2: 'Override 2',
-      imageUrl: '/home-deco.jpg',
+      imageUrl: '/bd.jpg',
       catalogs: [
         {
           id: 10,

@@ -6,7 +6,8 @@ export class CategoryResponseDto {
   slug: string;
   description: string | null;
   description2: string | null;
-  imageUrl: string | null;
+  coverImageUrl: string | null;
+  cardImageUrl: string | null;
   createdAt: Date;
   updatedAt: Date;
   /** Cantidad de catálogos con esta categoría como principal (si se carga). */
@@ -22,7 +23,8 @@ export class CategoryResponseDto {
       slug: entity.slug,
       description: entity.description,
       description2: entity.description2,
-      imageUrl: entity.imageUrl,
+      coverImageUrl: entity.coverImageUrl,
+      cardImageUrl: entity.cardImageUrl,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
       catalogsCount,

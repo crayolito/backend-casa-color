@@ -36,8 +36,17 @@ export class CreateCategoryDto {
   @IsString()
   description2?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: 'Imagen de portada (hero /categoria/:slug)',
+  })
   @IsOptional()
   @IsUrl({ require_tld: false })
-  imageUrl?: string;
+  coverImageUrl?: string;
+
+  @ApiPropertyOptional({
+    description: 'Imagen de tarjeta (home + fichas técnicas)',
+  })
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  cardImageUrl?: string;
 }

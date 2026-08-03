@@ -71,6 +71,14 @@ export class CategoriesService {
     return CategoryResponseDto.fromEntity(category);
   }
 
+  async findIdBySlug(slug: string): Promise<number | null> {
+    const category = await this.categories.findOne({
+      where: { slug },
+      select: ['id'],
+    });
+    return category?.id ?? null;
+  }
+
   /**
    * Detalle público: categoría + catálogos (principal o extra) + productos activos.
    */
@@ -120,24 +128,32 @@ export class CategoriesService {
     >();
 
     if (catalogIds.length > 0) {
-      const mnProducts = await this.products
+      // Solo id/title/slug + catalogId (sin entidades hijas ni joinAndSelect).
+      const mnRows: Array<{
+        id: number;
+        title: string;
+        slug: string;
+        catalogId: number;
+      }> = await this.products
         .createQueryBuilder('p')
-        .innerJoinAndSelect('p.catalogs', 'pc')
+        .innerJoin('p.catalogs', 'pc')
+        .select('p.id', 'id')
+        .addSelect('p.title', 'title')
+        .addSelect('p.slug', 'slug')
+        .addSelect('pc.id', 'catalogId')
         .where('pc.id IN (:...catalogIds)', { catalogIds })
         .andWhere('p.isActive = :active', { active: true })
         .orderBy('p.displayOrder', 'ASC')
         .addOrderBy('p.id', 'ASC')
-        .getMany();
+        .getRawMany();
 
-      for (const p of mnProducts) {
-        for (const cat of p.catalogs ?? []) {
-          if (!catalogIds.includes(cat.id)) continue;
-          const list = productsByCatalog.get(cat.id) ?? [];
-          if (!list.some((x) => x.id === p.id)) {
-            list.push({ id: p.id, title: p.title, slug: p.slug });
-          }
-          productsByCatalog.set(cat.id, list);
+      for (const row of mnRows) {
+        if (!catalogIds.includes(row.catalogId)) continue;
+        const list = productsByCatalog.get(row.catalogId) ?? [];
+        if (!list.some((x) => x.id === row.id)) {
+          list.push({ id: row.id, title: row.title, slug: row.slug });
         }
+        productsByCatalog.set(row.catalogId, list);
       }
 
       const primaryProducts = await this.products.find({
@@ -191,7 +207,8 @@ export class CategoriesService {
       slug,
       description: dto.description ?? null,
       description2: dto.description2 ?? null,
-      imageUrl: dto.imageUrl ?? null,
+      coverImageUrl: dto.coverImageUrl ?? null,
+      cardImageUrl: dto.cardImageUrl ?? null,
     });
     const saved = await this.categories.save(category);
     return CategoryResponseDto.fromEntity(saved);
@@ -212,7 +229,10 @@ export class CategoriesService {
       category.description = dto.description ?? null;
     if (dto.description2 !== undefined)
       category.description2 = dto.description2 ?? null;
-    if (dto.imageUrl !== undefined) category.imageUrl = dto.imageUrl ?? null;
+    if (dto.coverImageUrl !== undefined)
+      category.coverImageUrl = dto.coverImageUrl ?? null;
+    if (dto.cardImageUrl !== undefined)
+      category.cardImageUrl = dto.cardImageUrl ?? null;
 
     const saved = await this.categories.save(category);
     return CategoryResponseDto.fromEntity(saved);

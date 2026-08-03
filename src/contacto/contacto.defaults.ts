@@ -13,14 +13,13 @@ export const CONTACTO_SETTING_KEY = 'contacto';
 export const DEFAULT_CONTACTO_SETTINGS: ContactoSettings = {
   heroImageUrl: '',
   centralAddressLines: [
-    'Av. Cristo Redentor 2850',
-    'Equipetrol Norte',
-    'Santa Cruz de la Sierra',
-    'BOLIVIA',
+    'Av. 6 de Agosto esq. Belisario Salinas',
+    'Sopocachi, La Paz',
+    'Bolivia',
   ],
-  centralPhone: '+591 3 344-1200',
-  centralWhatsapp: '59133441200',
-  centralEmail: 'info@pinturas-colom.bo',
+  centralPhone: '+591 2 2421800',
+  centralWhatsapp: '59122421800',
+  centralEmail: 'info@casacolor.com.bo',
   attentionLabel: 'Atención al Cliente',
   infoRequestLabel: 'Solicitud de Información',
 };

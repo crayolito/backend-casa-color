@@ -107,11 +107,12 @@ export class ImageInputDto {
   @IsUrl({ require_tld: false })
   url: string;
 
-  @ApiProperty({ example: 'casa-color/products/foto-abc123' })
+  @ApiPropertyOptional({ example: 'casa-color/products/foto-abc123' })
+  @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(255)
-  publicId: string;
+  publicId?: string;
 
   @ApiPropertyOptional({ default: false })
   @IsOptional()

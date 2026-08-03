@@ -58,7 +58,8 @@ describe('CategoriesService', () => {
       slug: 'pinturas',
       description: '<p>Desc 1</p>',
       description2: '<ul><li>Item</li></ul>',
-      imageUrl: null,
+      coverImageUrl: null,
+      cardImageUrl: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -87,7 +88,8 @@ describe('CategoriesService', () => {
       slug: 'pinturas',
       description: '<p>A</p>',
       description2: null,
-      imageUrl: null,
+      coverImageUrl: null,
+      cardImageUrl: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -122,7 +124,8 @@ describe('CategoriesService', () => {
       slug: 'decoracion',
       description: '<p>Uno</p>',
       description2: '<p>Dos</p>',
-      imageUrl: '/img.jpg',
+      coverImageUrl: '/cover.jpg',
+      cardImageUrl: '/card.jpg',
       createdAt: now,
       updatedAt: now,
     });
@@ -144,12 +147,14 @@ describe('CategoriesService', () => {
       ]),
     });
     products.createQueryBuilder.mockReturnValue({
-      innerJoinAndSelect: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
       addOrderBy: jest.fn().mockReturnThis(),
-      getMany: jest.fn().mockResolvedValue([]),
+      getRawMany: jest.fn().mockResolvedValue([]),
     });
     products.find.mockResolvedValue([
       {

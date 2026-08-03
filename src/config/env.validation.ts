@@ -11,13 +11,22 @@ const envSchema = z.object({
   DATABASE_PASSWORD: z.string().min(1),
   DATABASE_NAME: z.string().min(1),
   JWT_SECRET: z.string().min(32),
-  JWT_EXPIRES_IN: z.string().min(1).default('15m'),
+  JWT_EXPIRES_IN: z.string().min(1).default('24h'),
   CORS_ORIGINS: z.string().min(1),
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(12).optional(),
   CLOUDINARY_CLOUD_NAME: z.string().min(1),
   CLOUDINARY_API_KEY: z.string().min(1),
   CLOUDINARY_API_SECRET: z.string().min(10),
+  BULK_DELETE_ENABLED: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => {
+      if (v === undefined || v === null || v === '') return false;
+      if (typeof v === 'boolean') return v;
+      const s = String(v).trim().toLowerCase();
+      return s === '1' || s === 'true' || s === 'yes';
+    }),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

@@ -2,7 +2,9 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AdminSearchModule } from './admin-search/admin-search.module';
 import { AuthModule } from './auth/auth.module';
+import { BulkDataModule } from './bulk-data/bulk-data.module';
 import { CatalogsModule } from './catalogs/catalogs.module';
 import { CategoriesModule } from './categories/categories.module';
 import { BranchesModule } from './branches/branches.module';
@@ -11,6 +13,9 @@ import { ContactoModule } from './contacto/contacto.module';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
 import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
+import { EmpresaModule } from './empresa/empresa.module';
+import { CatalogosPageModule } from './catalogos-page/catalogos-page.module';
+import { CartasPageModule } from './cartas-page/cartas-page.module';
 import { FichasTecnicasModule } from './fichas-tecnicas/fichas-tecnicas.module';
 import { HealthModule } from './health/health.module';
 import { HomeModule } from './home/home.module';
@@ -34,13 +39,18 @@ import { UploadsModule } from './uploads/uploads.module';
     DatabaseModule,
     HealthModule,
     AuthModule,
+    AdminSearchModule,
     CategoriesModule,
     CatalogsModule,
     ColorCardsModule,
     BranchesModule,
     ContactoModule,
+    EmpresaModule,
+    CatalogosPageModule,
+    CartasPageModule,
     FichasTecnicasModule,
     ProductsModule,
+    BulkDataModule,
     SiteSettingsModule,
     HomeModule,
     UploadsModule,

@@ -80,6 +80,14 @@ export class CatalogsService {
     return CatalogResponseDto.fromEntity(catalog);
   }
 
+  async findIdBySlug(slug: string): Promise<number | null> {
+    const catalog = await this.catalogs.findOne({
+      where: { slug },
+      select: ['id'],
+    });
+    return catalog?.id ?? null;
+  }
+
   async create(dto: CreateCatalogDto): Promise<CatalogResponseDto> {
     await this.ensureCategoryExists(dto.categoryId);
     const slug = dto.slug?.trim() || slugify(dto.name);

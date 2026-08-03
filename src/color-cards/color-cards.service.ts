@@ -12,6 +12,9 @@ import { CreateColorCardDto } from './dto/create-color-card.dto';
 import { UpdateColorCardDto } from './dto/update-color-card.dto';
 import { ColorCardResponseDto } from './dto/color-card-response.dto';
 
+const MIN_COLOR_CARDS = 2;
+const MAX_COLOR_CARDS = 4;
+
 @Injectable()
 export class ColorCardsService {
   constructor(
@@ -36,6 +39,15 @@ export class ColorCardsService {
   }
 
   async create(dto: CreateColorCardDto): Promise<ColorCardResponseDto> {
+    const count = await this.colorCards.count();
+    if (count >= MAX_COLOR_CARDS) {
+      throw new BusinessException(
+        ErrorCodes.COLOR_CARDS_LIMIT,
+        `Máximo ${MAX_COLOR_CARDS} cartas de color`,
+        HttpStatus.CONFLICT,
+      );
+    }
+
     const card = this.colorCards.create({
       imageUrl: dto.imageUrl ?? null,
       titlePrefix: dto.titlePrefix,
@@ -72,6 +84,15 @@ export class ColorCardsService {
   }
 
   async remove(id: number): Promise<void> {
+    const count = await this.colorCards.count();
+    if (count <= MIN_COLOR_CARDS) {
+      throw new BusinessException(
+        ErrorCodes.COLOR_CARDS_LIMIT,
+        `Mínimo ${MIN_COLOR_CARDS} cartas de color`,
+        HttpStatus.CONFLICT,
+      );
+    }
+
     const card = await this.findEntityById(id);
     await this.colorCards.remove(card);
   }

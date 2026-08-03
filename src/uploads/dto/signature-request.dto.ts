@@ -6,6 +6,7 @@ export const UPLOAD_FOLDERS = [
   'categories',
   'catalogs',
   'catalogs_pdfs',
+  'catalogos_page',
   'color_cards',
   'color_cards_pdfs',
   'branches',

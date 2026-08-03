@@ -61,8 +61,8 @@ export class FichasTecnicasService {
         if (!entity) return null;
         return {
           categoryId: entity.id,
-          label: cfg.label?.trim() || entity.name,
-          imageUrl: cfg.imageUrl?.trim() || null,
+          label: entity.name,
+          imageUrl: entity.cardImageUrl?.trim() || null,
           slug: entity.slug,
           name: entity.name,
           catalogs: trees.get(entity.id) ?? [],
@@ -98,14 +98,19 @@ export class FichasTecnicasService {
       );
     }
 
+    const byId = new Map(found.map((c) => [c.id, c]));
+
     const value: StoredFichasValue = {
       heroImageUrl: dto.heroImageUrl?.trim() || null,
       heading: dto.heading.trim() || DEFAULT_HEADING,
-      categories: dto.categories.map((c) => ({
-        categoryId: c.categoryId,
-        imageUrl: c.imageUrl?.trim() || null,
-        label: c.label.trim(),
-      })),
+      categories: dto.categories.map((c) => {
+        const entity = byId.get(c.categoryId)!;
+        return {
+          categoryId: c.categoryId,
+          imageUrl: entity.cardImageUrl?.trim() || null,
+          label: entity.name,
+        };
+      }),
     };
 
     await this.siteSettings.upsert(SETTING_KEY, { value: value as Record<string, unknown> });
@@ -160,33 +165,42 @@ export class FichasTecnicasService {
     >();
 
     if (catalogIds.length > 0) {
-      const mnProducts = await this.products
+      // Solo columnas necesarias (sin joinAndSelect de colecciones).
+      const mnRows: Array<{
+        id: number;
+        title: string;
+        slug: string;
+        catalogId: number;
+        technicalSheetUrl: string | null;
+      }> = await this.products
         .createQueryBuilder('p')
-        .innerJoinAndSelect('p.catalogs', 'pc')
+        .innerJoin('p.catalogs', 'pc')
+        .select('p.id', 'id')
+        .addSelect('p.title', 'title')
+        .addSelect('p.slug', 'slug')
+        .addSelect('pc.id', 'catalogId')
+        .addSelect('p.technicalSheetUrl', 'technicalSheetUrl')
         .where('pc.id IN (:...catalogIds)', { catalogIds })
         .andWhere('p.isActive = :active', { active: true })
         .andWhere('p.technicalSheetUrl IS NOT NULL')
         .andWhere(`p.technicalSheetUrl <> ''`)
         .orderBy('p.displayOrder', 'ASC')
         .addOrderBy('p.id', 'ASC')
-        .getMany();
+        .getRawMany();
 
-      for (const p of mnProducts) {
-        const url = p.technicalSheetUrl?.trim();
-        if (!url) continue;
-        for (const cat of p.catalogs ?? []) {
-          if (!catalogIds.includes(cat.id)) continue;
-          const list = productsByCatalog.get(cat.id) ?? [];
-          if (!list.some((x) => x.id === p.id)) {
-            list.push({
-              id: p.id,
-              title: p.title,
-              slug: p.slug,
-              technicalSheetUrl: url,
-            });
-          }
-          productsByCatalog.set(cat.id, list);
+      for (const row of mnRows) {
+        const url = row.technicalSheetUrl?.trim();
+        if (!url || !catalogIds.includes(row.catalogId)) continue;
+        const list = productsByCatalog.get(row.catalogId) ?? [];
+        if (!list.some((x) => x.id === row.id)) {
+          list.push({
+            id: row.id,
+            title: row.title,
+            slug: row.slug,
+            technicalSheetUrl: url,
+          });
         }
+        productsByCatalog.set(row.catalogId, list);
       }
 
       const primaryProducts = await this.products.find({
@@ -230,14 +244,12 @@ export class FichasTecnicasService {
       );
       result.set(
         categoryId,
-        catCatalogs
-          .map((c) => ({
-            id: c.id,
-            name: c.name,
-            slug: c.slug,
-            products: productsByCatalog.get(c.id) ?? [],
-          }))
-          .filter((c) => c.products.length > 0),
+        catCatalogs.map((c) => ({
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          products: productsByCatalog.get(c.id) ?? [],
+        })),
       );
     }
 
