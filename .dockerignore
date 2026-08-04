@@ -1,0 +1,38 @@
+# Versiones compiladas y dependencias
+dist
+node_modules
+build
+coverage
+
+# Logs
+*.log
+logs
+npm-debug.log*
+
+# Variables de entorno (se inyectan en runtime desde Dokploy)
+.env
+.env.*
+!.env.example
+
+# Tests y cache
+test
+**/*.spec.ts
+**/*.e2e-spec.ts
+.nyc_output
+
+# Sistema / IDE
+.git
+.gitignore
+.vscode
+.idea
+.DS_Store
+*.md
+
+# Docker
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# Scripts de seed (no se necesitan en runtime, se corren a mano si hace falta)
+# Los dejamos fuera para achicar la imagen; si los necesitás, descomentá:
+# scripts/seed-*.ts
