@@ -33,9 +33,11 @@ WORKDIR /app
 
 COPY package.json package-lock.json* ./
 
+# No correr `npm cache clean`: el mount BuildKit es compartido con el stage
+# `deps` (paralelo) y clean --force falla con ENOTEMPTY. El cache no entra
+# en la imagen final de todos modos.
 RUN --mount=type=cache,target=/root/.npm \
-    npm ci --omit=dev && \
-    npm cache clean --force
+    npm ci --omit=dev
 
 # =============================================================================
 # Stage 4 — runtime: imagen final, mínima
