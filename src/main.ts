@@ -26,6 +26,7 @@ async function bootstrap() {
     }),
   );
 
+  
   const corsOrigins = config
     .getOrThrow<string>('CORS_ORIGINS')
     .split(',')
