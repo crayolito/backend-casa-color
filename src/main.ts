@@ -46,7 +46,7 @@ async function bootstrap() {
     .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('docs', app, document);
+  SwaggerModule.setup('swagger', app, document);
 
   const port = config.getOrThrow<number>('PORT');
   // Evita ETag/304 stale en respuestas JSON (p.ej. GET /public/home tras editar admin).

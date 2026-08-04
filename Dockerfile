@@ -63,10 +63,9 @@ ENV NODE_ENV=production
 
 EXPOSE 3000
 
-# Healthcheck. Ajustá el path si tu endpoint de health cambia.
-# NestJS expone /docs (Swagger) por defecto — válido para verificar arranque.
+# Healthcheck: Terminus GET /health (incluye ping a Postgres).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-    CMD curl -f http://localhost:3000/docs || exit 1
+    CMD curl -f http://localhost:3000/health || exit 1
 
 ENTRYPOINT ["dumb-init", "--"]
 
