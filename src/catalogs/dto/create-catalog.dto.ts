@@ -12,10 +12,11 @@ import {
 } from 'class-validator';
 
 export class CreateCatalogDto {
-  @ApiProperty({ description: 'Categoría principal' })
+  @ApiPropertyOptional({ description: 'Categoría principal. Opcional: un catálogo puede existir sin categoría.' })
+  @IsOptional()
   @IsInt()
   @Min(1)
-  categoryId: number;
+  categoryId?: number;
 
   @ApiProperty({ example: 'Látex Interior' })
   @IsString()

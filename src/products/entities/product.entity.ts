@@ -22,15 +22,19 @@ export class Product {
   @PrimaryGeneratedColumn()
   id: number;
 
-  /** Primer catálogo (compat / orden de display). Fuente de verdad M:N: `catalogs`. */
-  @Column({ name: 'catalog_id', type: 'int' })
-  catalogId: number;
+  /**
+   * Primer catálogo (compat / orden de display). NULL = producto suelto sin catálogo.
+   * Fuente de verdad M:N: `catalogs`.
+   */
+  @Column({ name: 'catalog_id', type: 'int', nullable: true })
+  catalogId: number | null;
 
   @ManyToOne(() => Catalog, (catalog) => catalog.products, {
     onDelete: 'CASCADE',
+    nullable: true,
   })
   @JoinColumn({ name: 'catalog_id' })
-  catalog: Catalog;
+  catalog: Catalog | null;
 
   @ManyToMany(() => Catalog)
   @JoinTable({

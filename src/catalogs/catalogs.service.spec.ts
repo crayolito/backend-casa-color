@@ -101,7 +101,6 @@ describe('CatalogsService', () => {
         extraCategories: [{ id: 2, name: 'Exteriores', slug: 'exteriores' }],
       });
     catalogs.save.mockImplementation(async (entity: Catalog) => ({
-      id: 1,
       ...entity,
     }));
 
@@ -157,5 +156,35 @@ describe('CatalogsService', () => {
     );
     expect(result.data[0].productsCount).toBe(7);
     expect(result.meta.total).toBe(1);
+  });
+
+  it('findIdByName resolves id case-insensitive', async () => {
+    const qb = {
+      where: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue({ id: 12 }),
+    };
+    catalogs.createQueryBuilder.mockReturnValue(qb);
+
+    const result = await service.findIdByName('latex');
+
+    expect(result).toBe(12);
+    expect(qb.where).toHaveBeenCalledWith(
+      'LOWER(catalog.name) = LOWER(:name)',
+      { name: 'latex' },
+    );
+  });
+
+  it('findIdByName returns null when not found', async () => {
+    const qb = {
+      where: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(null),
+    };
+    catalogs.createQueryBuilder.mockReturnValue(qb);
+
+    const result = await service.findIdByName('no-existe');
+
+    expect(result).toBeNull();
   });
 });

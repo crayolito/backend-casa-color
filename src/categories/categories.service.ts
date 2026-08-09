@@ -34,17 +34,21 @@ export class CategoriesService {
     page: number,
     limit: number,
     search?: string,
+    sortBy: 'name' | 'createdAt' = 'name',
+    sortDir: 'asc' | 'desc' = 'asc',
   ): Promise<{ data: CategoryResponseDto[]; meta: PaginatedMeta }> {
     const qb = this.categories
       .createQueryBuilder('c')
       .loadRelationCountAndMap('c.catalogsCount', 'c.catalogs')
-      .orderBy('c.name', 'ASC')
+      .orderBy(`c.${sortBy}`, sortDir === 'desc' ? 'DESC' : 'ASC')
       .addOrderBy('c.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit);
 
     if (search?.trim()) {
-      qb.andWhere('c.name ILIKE :search', { search: `%${search.trim()}%` });
+      qb.andWhere('(c.name ILIKE :search OR c.description ILIKE :search)', {
+        search: `%${search.trim()}%`,
+      });
     }
 
     const [rows, total] = await qb.getManyAndCount();
@@ -162,6 +166,7 @@ export class CategoriesService {
         order: { displayOrder: 'ASC', id: 'ASC' },
       });
       for (const p of primaryProducts) {
+        if (p.catalogId === null) continue;
         const list = productsByCatalog.get(p.catalogId) ?? [];
         if (!list.some((x) => x.id === p.id)) {
           list.push({ id: p.id, title: p.title, slug: p.slug });

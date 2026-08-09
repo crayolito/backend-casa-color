@@ -28,13 +28,15 @@ export class CatalogsService {
     limit: number,
     categoryId?: number,
     search?: string,
+    sortBy: 'name' | 'createdAt' = 'name',
+    sortDir: 'asc' | 'desc' = 'asc',
   ): Promise<{ data: CatalogResponseDto[]; meta: PaginatedMeta }> {
     const qb = this.catalogs
       .createQueryBuilder('c')
       .leftJoinAndSelect('c.category', 'category')
       .leftJoinAndSelect('c.extraCategories', 'extra')
       .loadRelationCountAndMap('c.productsCount', 'c.products')
-      .orderBy('c.name', 'ASC')
+      .orderBy(`c.${sortBy}`, sortDir === 'desc' ? 'DESC' : 'ASC')
       .addOrderBy('c.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit);
@@ -50,7 +52,9 @@ export class CatalogsService {
       );
     }
     if (search?.trim()) {
-      qb.andWhere('c.name ILIKE :search', { search: `%${search.trim()}%` });
+      qb.andWhere('(c.name ILIKE :search OR c.description ILIKE :search)', {
+        search: `%${search.trim()}%`,
+      });
     }
 
     const [rows, total] = await qb.getManyAndCount();
@@ -88,13 +92,26 @@ export class CatalogsService {
     return catalog?.id ?? null;
   }
 
+  /** Busca por nombre visible, ignorando mayúsculas/minúsculas. */
+  async findIdByName(name: string): Promise<number | null> {
+    const catalog = await this.catalogs
+      .createQueryBuilder('catalog')
+      .where('LOWER(catalog.name) = LOWER(:name)', { name })
+      .select('catalog.id')
+      .getOne();
+    return catalog?.id ?? null;
+  }
+
   async create(dto: CreateCatalogDto): Promise<CatalogResponseDto> {
-    await this.ensureCategoryExists(dto.categoryId);
+    const categoryId = dto.categoryId ?? null;
+    if (categoryId !== null) {
+      await this.ensureCategoryExists(categoryId);
+    }
     const slug = dto.slug?.trim() || slugify(dto.name);
     await this.ensureSlugAvailable(slug);
 
     const catalog = this.catalogs.create({
-      categoryId: dto.categoryId,
+      categoryId,
       name: dto.name,
       slug,
       description: dto.description ?? null,
@@ -115,7 +132,9 @@ export class CatalogsService {
     const catalog = await this.findEntityById(id);
 
     if (dto.categoryId !== undefined && dto.categoryId !== catalog.categoryId) {
-      await this.ensureCategoryExists(dto.categoryId);
+      if (dto.categoryId !== null) {
+        await this.ensureCategoryExists(dto.categoryId);
+      }
       catalog.categoryId = dto.categoryId;
     }
     if (dto.slug !== undefined && dto.slug !== catalog.slug) {

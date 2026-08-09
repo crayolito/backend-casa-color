@@ -134,10 +134,9 @@ export class CreateProductDto {
   @Min(1)
   catalogId?: number;
 
-  @ApiPropertyOptional({ type: [Number], example: [1, 2] })
+  @ApiPropertyOptional({ type: [Number], example: [1, 2], description: 'Catálogos del producto. Vacío = producto suelto sin catálogo.' })
   @IsOptional()
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(50)
   @IsInt({ each: true })
   @Min(1, { each: true })

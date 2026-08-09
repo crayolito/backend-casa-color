@@ -194,7 +194,7 @@ export class ProductsService {
 
     const savedId = await this.dataSource.transaction(async (manager) => {
       const product = manager.create(Product, {
-        catalogId: catalogIds[0],
+        catalogId: catalogIds[0] ?? null,
         title: dto.title,
         slug,
         description: dto.description ?? null,
@@ -226,7 +226,7 @@ export class ProductsService {
       if (dto.catalogIds !== undefined || dto.catalogId !== undefined) {
         const catalogIds = this.resolveCatalogIds(dto as CreateProductDto);
         await this.ensureCatalogsExist(catalogIds);
-        product.catalogId = catalogIds[0];
+        product.catalogId = catalogIds[0] ?? null;
         await manager.save(product);
         await this.replaceCatalogs(manager, id, catalogIds);
       }
@@ -306,11 +306,8 @@ export class ProductsService {
     const unique = [...new Set(fromArray)];
     if (unique.length > 0) return unique;
     if (dto.catalogId && dto.catalogId >= 1) return [dto.catalogId];
-    throw new BusinessException(
-      ErrorCodes.CATALOG_REQUIRED,
-      'Al menos un catálogo es requerido',
-      HttpStatus.BAD_REQUEST,
-    );
+    // Producto suelto: sin catálogos es válido.
+    return [];
   }
 
   private async ensureCatalogsExist(catalogIds: number[]): Promise<void> {

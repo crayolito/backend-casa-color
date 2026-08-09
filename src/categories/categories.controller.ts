@@ -36,6 +36,8 @@ export class CategoriesController {
       query.page,
       query.limit,
       query.search,
+      query.sortBy,
+      query.sortDir,
     );
   }
 

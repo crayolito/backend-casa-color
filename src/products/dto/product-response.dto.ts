@@ -2,13 +2,13 @@ import { Product } from '../entities/product.entity';
 
 export class ProductResponseDto {
   id: number;
-  /** Primer catálogo (compat). */
-  catalogId: number;
+  /** Primer catálogo (compat). NULL = producto suelto. */
+  catalogId: number | null;
   catalogs: Array<{
     id: number;
     name: string;
     slug: string;
-    categoryId: number;
+    categoryId: number | null;
     categoryName: string;
     categorySlug: string;
   }>;

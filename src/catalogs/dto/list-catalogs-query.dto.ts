@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -18,10 +19,20 @@ export class ListCatalogsQueryDto extends PaginationQueryDto {
   @Min(1)
   categoryId?: number;
 
-  @ApiPropertyOptional({ description: 'Búsqueda ILIKE sobre name' })
+  @ApiPropertyOptional({ description: 'Búsqueda ILIKE sobre name o description' })
   @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(100)
   search?: string;
+
+  @ApiPropertyOptional({ enum: ['name', 'createdAt'], default: 'name' })
+  @IsOptional()
+  @IsIn(['name', 'createdAt'])
+  sortBy?: 'name' | 'createdAt';
+
+  @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'asc' })
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortDir?: 'asc' | 'desc';
 }

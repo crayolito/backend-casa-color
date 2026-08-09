@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import * as ExcelJS from 'exceljs';
+import * as cheerio from 'cheerio';
 import { CategoriesService } from '../categories/categories.service';
 import { CatalogsService } from '../catalogs/catalogs.service';
 import { ProductsService } from '../products/products.service';
@@ -35,6 +36,9 @@ import {
   LEEME_SHEET_NAME,
   MAX_FILE_BYTES,
   MAX_ROWS,
+  PRODUCT_ICON_IMAGES,
+  productIconByNumber,
+  productIconNumber,
   SHEET_NAMES,
   SheetName,
   XLSX_EXTENSION,
@@ -423,11 +427,11 @@ export class BulkDataService {
     const slug = requireSlug(item);
     const existingId = await this.products.findIdBySlug(slug);
     const title = cellOrNull(item.cells['titulo']);
-    const catalogSlugsRaw = cellOrNull(item.cells['catalogo_slugs']);
+    const catalogNamesRaw = cellOrNull(item.cells['catalogo_nombres']);
 
     let catalogIds: number[] | undefined;
-    if (catalogSlugsRaw) {
-      catalogIds = await this.resolveCatalogIds(catalogSlugsRaw);
+    if (catalogNamesRaw) {
+      catalogIds = await this.resolveCatalogIdsByName(catalogNamesRaw);
     }
 
     const isActive = parseBool(item.cells['activo']);
@@ -461,7 +465,7 @@ export class BulkDataService {
       if (!title || !catalogIds?.length) {
         throw new BusinessException(
           ErrorCodes.VALIDATION_ERROR,
-          'titulo y catalogo_slugs son requeridos para NEW',
+          'titulo y catálogos son requeridos para NEW',
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       }
@@ -489,7 +493,7 @@ export class BulkDataService {
       if (!title || !catalogIds?.length) {
         throw new BusinessException(
           ErrorCodes.VALIDATION_ERROR,
-          'titulo y catalogo_slugs son requeridos para crear',
+          'titulo y catálogos son requeridos para crear',
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       }
@@ -530,25 +534,27 @@ export class BulkDataService {
     if (item.cells['secciones'] !== undefined) {
       result.sections = parseSectionsCell(item.cells['secciones']);
     }
-    if (item.cells['imagenes_urls'] !== undefined) {
-      result.images = parseImagesCell(item.cells['imagenes_urls']);
+    if (item.cells['imagenes'] !== undefined) {
+      result.images = parseImagesCell(item.cells['imagenes']);
     }
 
     return result;
   }
 
-  private async resolveCatalogIds(raw: string): Promise<number[]> {
-    const slugs = raw
+  private async resolveCatalogIdsByName(raw: string): Promise<number[]> {
+    const names = raw
       .split(/[,;]/)
       .map((s) => s.trim())
       .filter(Boolean);
     const ids: number[] = [];
-    for (const s of slugs) {
-      const id = await this.catalogs.findIdBySlug(s);
+    for (const name of names) {
+      // Prefiere el nombre visible; acepta el slug como fallback (compat legacy).
+      let id = await this.catalogs.findIdByName(name);
+      if (id == null) id = await this.catalogs.findIdBySlug(name);
       if (id == null) {
         throw new BusinessException(
           ErrorCodes.CATALOG_NOT_FOUND,
-          `Catálogo "${s}" no existe`,
+          `Catálogo "${name}" no existe`,
           HttpStatus.NOT_FOUND,
         );
       }
@@ -825,8 +831,8 @@ export class BulkDataService {
               'MERGE',
               c.slug,
               c.name,
-              c.description ?? '',
-              c.description2 ?? '',
+              htmlToRichText(c.description),
+              htmlToRichText(c.description2),
               c.coverImageUrl ?? '',
               c.cardImageUrl ?? '',
             ]
@@ -834,8 +840,8 @@ export class BulkDataService {
               'MERGE',
               c.slug,
               c.name,
-              c.description ?? '',
-              c.description2 ?? '',
+              htmlToRichText(c.description),
+              htmlToRichText(c.description2),
               c.coverImageUrl ?? '',
               c.cardImageUrl ?? '',
             ];
@@ -866,7 +872,7 @@ export class BulkDataService {
             c.name,
             categorySlug,
             extras,
-            c.description ?? '',
+            htmlToRichText(c.description),
             c.imageUrl ?? '',
             c.pdfUrl ?? '',
             c.pdfButtonLabel ?? '',
@@ -877,7 +883,7 @@ export class BulkDataService {
             c.slug,
             c.name,
             categorySlug,
-            c.description ?? '',
+            htmlToRichText(c.description),
             c.imageUrl ?? '',
             c.pdfUrl ?? '',
             c.pdfButtonLabel ?? '',
@@ -900,15 +906,15 @@ export class BulkDataService {
     for (;;) {
       const { data, meta } = await this.products.findAllAdmin(page, limit);
       for (const p of data) {
-        const catalogSlugs = this.formatProductCatalogSlugs(p);
+        const catalogNames = this.formatProductCatalogNames(p);
         const childColumns = this.formatProductChildrenColumns(p);
         if (spanish) {
           sheet.addRow([
             'MERGE',
             p.slug,
             p.title,
-            catalogSlugs,
-            p.description ?? '',
+            catalogNames,
+            htmlToRichText(p.description),
             p.mainImageUrl ?? '',
             p.technicalSheetUrl ?? '',
             p.isActive ? 'TRUE' : 'FALSE',
@@ -925,7 +931,7 @@ export class BulkDataService {
             p.slug,
             p.title,
             primarySlug,
-            p.description ?? '',
+            htmlToRichText(p.description),
             p.mainImageUrl ?? '',
             p.technicalSheetUrl ?? '',
             p.isActive ? 'TRUE' : 'FALSE',
@@ -940,15 +946,15 @@ export class BulkDataService {
     void headers;
   }
 
-  private formatProductCatalogSlugs(p: {
-    catalogId: number;
-    catalogs: Array<{ id: number; slug?: string }>;
+  private formatProductCatalogNames(p: {
+    catalogId: number | null;
+    catalogs: Array<{ id: number; name?: string }>;
   }): string {
     const primary =
       p.catalogs.find((c) => c.id === p.catalogId) ?? p.catalogs[0];
     const rest = p.catalogs.filter((c) => c.id !== primary?.id);
     const ordered = primary ? [primary, ...rest] : rest;
-    return ordered.map((c) => c.slug ?? '').filter(Boolean).join(',');
+    return ordered.map((c) => c.name ?? '').filter(Boolean).join(',');
   }
 
   private formatProductChildrenColumns(p: ProductResponseDto): string[] {
@@ -973,6 +979,10 @@ export class BulkDataService {
       .sort((a, b) => a.displayOrder - b.displayOrder)
       .map((item) => {
         const parts = [item.title];
+        if (item.icon) {
+          const num = productIconNumber(item.icon);
+          parts.push(num > 0 ? String(num) : item.icon);
+        }
         if (item.titleColor) parts.push(item.titleColor);
         parts.push(item.content ?? '');
         return parts.join('|');
@@ -1095,6 +1105,144 @@ function cellToString(value: ExcelJS.CellValue): string {
     return value.richText.map((r: { text?: string }) => r.text ?? '').join('');
   }
   return String(value);
+}
+
+type RichRun = { text: string; font?: Partial<ExcelJS.Font> };
+
+const FONT_KEY_SEP = '\u0001';
+
+const BLOCK_TAGS = new Set([
+  'p',
+  'div',
+  'ul',
+  'ol',
+  'blockquote',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+]);
+
+interface HtmlNode {
+  type: string;
+  data?: string;
+  tagName?: string;
+  children?: HtmlNode[];
+}
+
+function fontKey(font?: Partial<ExcelJS.Font>): string {
+  if (!font) return '';
+  const color = font.color;
+  return [
+    font.bold ?? false,
+    font.italic ?? false,
+    font.underline ?? false,
+    font.strike ?? false,
+    font.size ?? 0,
+    typeof color === 'string' ? color : color?.argb ?? '',
+  ].join(FONT_KEY_SEP);
+}
+
+/**
+ * Convierte HTML (TipTap) a rich text de ExcelJS para que el export
+ * muestre negritas, cursivas, subrayados y encabezados en vez del
+ * markup crudo. Texto plano sin tags se devuelve como string.
+ */
+function htmlToRichText(
+  html: string | null | undefined,
+): ExcelJS.CellRichTextValue | string {
+  if (!html) return '';
+  const clean = html.trim();
+  if (!clean) return '';
+  if (!/<[a-z][\s\S]*>/i.test(clean)) return clean;
+
+  const $ = cheerio.load(clean);
+  const runs: RichRun[] = [];
+
+  const walk = (node: HtmlNode, font: Partial<ExcelJS.Font>): void => {
+    if (node.type === 'text') {
+      const text = (node.data ?? '').replace(/\s+/g, ' ');
+      if (text) runs.push({ text, font });
+      return;
+    }
+    if (node.type !== 'tag') return;
+    const tag = node.tagName?.toLowerCase() ?? '';
+    const next: Partial<ExcelJS.Font> = { ...font };
+    const children = node.children ?? [];
+
+    switch (tag) {
+      case 'strong':
+      case 'b':
+        next.bold = true;
+        break;
+      case 'em':
+      case 'i':
+        next.italic = true;
+        break;
+      case 'u':
+        next.underline = true;
+        break;
+      case 's':
+      case 'strike':
+        next.strike = true;
+        break;
+      case 'h1':
+      case 'h2':
+      case 'h3':
+      case 'h4':
+      case 'h5':
+      case 'h6':
+        next.bold = true;
+        next.size = tag === 'h1' ? 16 : tag === 'h2' ? 14 : tag === 'h3' ? 13 : 12;
+        children.forEach((child) => walk(child, next));
+        runs.push({ text: '\n', font });
+        return;
+      case 'a':
+        next.underline = true;
+        next.color = { argb: 'FF2563EB' };
+        break;
+      case 'br':
+        runs.push({ text: '\n', font });
+        return;
+      case 'li':
+        runs.push({ text: '\u2022 ', font });
+        children.forEach((child) => walk(child, next));
+        runs.push({ text: '\n', font });
+        return;
+      case 'td':
+      case 'th':
+        children.forEach((child) => walk(child, next));
+        runs.push({ text: '\t', font });
+        return;
+      default:
+        children.forEach((child) => walk(child, next));
+        if (BLOCK_TAGS.has(tag)) runs.push({ text: '\n', font });
+        return;
+    }
+    children.forEach((child) => walk(child, next));
+  };
+
+  const rootChildren = $.root()[0].children as HtmlNode[];
+  rootChildren.forEach((child) => walk(child, {}));
+
+  if (runs.length === 0) return '';
+
+  const merged: RichRun[] = [];
+  for (const run of runs) {
+    const prev = merged[merged.length - 1];
+    if (prev && fontKey(prev.font) === fontKey(run.font)) {
+      prev.text += run.text;
+    } else {
+      merged.push({ text: run.text, font: run.font });
+    }
+  }
+
+  if (merged.length === 1 && !merged[0].font) {
+    return merged[0].text;
+  }
+  return { richText: merged };
 }
 
 function parseBool(raw: string | undefined): boolean | undefined {
@@ -1224,22 +1372,60 @@ function parseSectionsCell(raw: string): SectionInputDto[] {
       bulkParseChildrenError('secciones: título requerido en cada ítem');
     }
 
-    // Nuevo: titulo|color_hex|html  ó  titulo|html
-    // Legacy: titulo|icono|color|html (icono se ignora)
-    if (parts.length >= 2 && HEX_COLOR_RE.test((parts[1] ?? '').trim())) {
+    const second = (parts[1] ?? '').trim();
+
+    // Formato: titulo|numero_icono|color|html  (color opcional)
+    if (/^\d{1,2}$/.test(second)) {
+      const icon = productIconByNumber(Number(second));
+      if (!icon) {
+        bulkParseChildrenError(
+          `secciones: número de ícono inválido "${second}" (disponibles 1-${PRODUCT_ICON_IMAGES.length})`,
+        );
+      }
+      const third = (parts[2] ?? '').trim();
+      if (third && HEX_COLOR_RE.test(third)) {
+        return {
+          title,
+          icon,
+          titleColor: third,
+          content: parts.slice(3).join('|'),
+          displayOrder: index,
+        };
+      }
       return {
         title,
-        titleColor: parts[1].trim(),
+        icon,
         content: parts.slice(2).join('|'),
         displayOrder: index,
       };
     }
 
-    if (parts.length >= 3 && HEX_COLOR_RE.test((parts[2] ?? '').trim())) {
+    // Formato: titulo|icono_url|color|html  (ícono directo, no numerado)
+    if (second && !HEX_COLOR_RE.test(second)) {
+      const third = (parts[2] ?? '').trim();
+      if (third && HEX_COLOR_RE.test(third)) {
+        return {
+          title,
+          icon: second,
+          titleColor: third,
+          content: parts.slice(3).join('|'),
+          displayOrder: index,
+        };
+      }
       return {
         title,
-        titleColor: parts[2].trim(),
-        content: parts.slice(3).join('|'),
+        icon: second,
+        content: parts.slice(2).join('|'),
+        displayOrder: index,
+      };
+    }
+
+    // Formato: titulo|color|html  ó  titulo|html
+    if (second && HEX_COLOR_RE.test(second)) {
+      return {
+        title,
+        titleColor: second,
+        content: parts.slice(2).join('|'),
         displayOrder: index,
       };
     }
@@ -1253,20 +1439,34 @@ function parseSectionsCell(raw: string): SectionInputDto[] {
 }
 
 function parseImagesCell(raw: string): ImageInputDto[] {
-  const urls = raw
+  const entries = raw
     .split(',')
     .map((part) => part.trim())
     .filter(Boolean);
-  if (urls.length === 0) {
-    bulkParseChildrenError('imagenes_urls: al menos una URL requerida');
+  if (entries.length === 0) {
+    bulkParseChildrenError('imagenes: al menos una URL o número requerido');
   }
-  return urls.map((url, index) => {
-    if (!isLikelyUrl(url)) {
-      bulkParseChildrenError(`imagenes_urls: URL inválida "${url}"`);
+  return entries.map((entry, index) => {
+    if (/^\d{1,2}$/.test(entry)) {
+      const iconUrl = productIconByNumber(Number(entry));
+      if (!iconUrl) {
+        bulkParseChildrenError(
+          `imagenes: número inválido "${entry}" (disponibles 1-${PRODUCT_ICON_IMAGES.length})`,
+        );
+      }
+      return {
+        url: iconUrl,
+        publicId: `icono-${entry}`,
+        isMain: index === 0,
+        displayOrder: index,
+      };
+    }
+    if (!isLikelyUrl(entry)) {
+      bulkParseChildrenError(`imagenes: URL inválida "${entry}"`);
     }
     return {
-      url,
-      publicId: inferPublicIdFromUrl(url),
+      url: entry,
+      publicId: inferPublicIdFromUrl(entry),
       isMain: index === 0,
       displayOrder: index,
     };

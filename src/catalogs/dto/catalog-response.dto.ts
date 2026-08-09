@@ -2,7 +2,7 @@ import { Catalog } from '../entities/catalog.entity';
 
 export class CatalogResponseDto {
   id: number;
-  categoryId: number;
+  categoryId: number | null;
   name: string;
   slug: string;
   description: string | null;

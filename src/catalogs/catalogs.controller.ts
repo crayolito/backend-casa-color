@@ -37,6 +37,8 @@ export class CatalogsController {
       query.limit,
       query.categoryId,
       query.search,
+      query.sortBy,
+      query.sortDir,
     );
   }
 

@@ -18,14 +18,16 @@ export class Catalog {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ name: 'category_id', type: 'int' })
-  categoryId: number;
+  /** Categoría principal. NULL = catálogo sin categoría (suelto). */
+  @Column({ name: 'category_id', type: 'int', nullable: true })
+  categoryId: number | null;
 
   @ManyToOne(() => Category, (category) => category.catalogs, {
     onDelete: 'CASCADE',
+    nullable: true,
   })
   @JoinColumn({ name: 'category_id' })
-  category: Category;
+  category: Category | null;
 
   /**
    * Categorías adicionales (M:N). No incluye la principal (`categoryId`).

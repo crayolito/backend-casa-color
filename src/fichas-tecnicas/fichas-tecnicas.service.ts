@@ -221,6 +221,7 @@ export class FichasTecnicasService {
       });
 
       for (const p of primaryProducts) {
+        if (p.catalogId === null) continue;
         const url = p.technicalSheetUrl?.trim();
         if (!url) continue;
         const list = productsByCatalog.get(p.catalogId) ?? [];

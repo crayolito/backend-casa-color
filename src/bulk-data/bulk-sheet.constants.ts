@@ -94,7 +94,7 @@ export const PRODUCT_HEADERS_ES = [
   'comando',
   'slug',
   'titulo',
-  'catalogo_slugs',
+  'catalogo_nombres',
   'descripcion',
   'imagen_principal_url',
   'ficha_tecnica_url',
@@ -104,7 +104,7 @@ export const PRODUCT_HEADERS_ES = [
   'acabados',
   'colores',
   'secciones',
-  'imagenes_urls',
+  'imagenes',
 ] as const;
 
 export const HEADERS_BY_SHEET: Record<SheetName, readonly string[]> = {
@@ -148,8 +148,12 @@ export const HEADER_ALIASES: Record<string, string> = {
   pdf_boton: 'pdf_boton',
   Title: 'titulo',
   titulo: 'titulo',
-  CatalogSlug: 'catalogo_slugs',
-  catalogo_slugs: 'catalogo_slugs',
+  /** Catálogos: acepta slugs legacy o nombres legibles (v3). */
+  CatalogSlug: 'catalogo_nombres',
+  catalogo_slugs: 'catalogo_nombres',
+  catalogo_nombres: 'catalogo_nombres',
+  CatalogName: 'catalogo_nombres',
+  catalogo: 'catalogo_nombres',
   MainImageUrl: 'imagen_principal_url',
   imagen_principal_url: 'imagen_principal_url',
   TechnicalSheetUrl: 'ficha_tecnica_url',
@@ -166,8 +170,9 @@ export const HEADER_ALIASES: Record<string, string> = {
   colores: 'colores',
   Sections: 'secciones',
   secciones: 'secciones',
-  ImageUrls: 'imagenes_urls',
-  imagenes_urls: 'imagenes_urls',
+  ImageUrls: 'imagenes',
+  imagenes_urls: 'imagenes',
+  imagenes: 'imagenes',
 };
 
 export const ALLOWED_CANONICAL_BY_SHEET: Record<SheetName, Set<string>> = {
@@ -230,35 +235,47 @@ export const LEEME_CONTENT: Record<BulkEntity, string[]> = {
   products: [
     'IMPORTACIÓN DE PRODUCTOS — Casa Color',
     '',
-    'Comandos (columna comando):',
-    '  NEW    — Crear producto nuevo. Requiere titulo y catalogo_slugs.',
-    '  MERGE  — Crear si no existe, actualizar si existe (valor por defecto).',
-    '  UPDATE — Actualizar producto existente por slug.',
-    '  DELETE — Eliminar producto.',
-    '  IGNORE — Omitir la fila.',
+    'Cada fila de esta hoja es un producto. Elegí el comando en la primera columna:',
+    '  NEW    — Crear un producto nuevo.',
+    '  MERGE  — Crear si no existe, actualizar si existe (es el valor por defecto).',
+    '  UPDATE — Actualizar un producto existente.',
+    '  DELETE — Eliminar un producto.',
+    '  IGNORE — Omitir la fila (útil para filas de ejemplo).',
     '',
-    'Campos básicos:',
-    '  catalogo_slugs — slugs de catálogos separados por coma; el primero es el principal.',
-    '  activo — TRUE/FALSE o SI/NO.',
-    '  orden — número entero ≥ 0.',
-    '  imagen_principal_url — URL de la imagen. Si queda VACÍA al crear (NEW/MERGE nuevo),',
-    '    el sistema asigna una imagen auxiliar automática; después la cambiás en el admin.',
+    'Cómo se llena cada columna:',
+    '  slug — Identificador único del producto (sin espacios, en minúsculas).',
+    '    Ej: latex-interior',
+    '  titulo — Nombre visible del producto.',
+    '  catálogos — Nombres de catálogos separados por coma; el primero es el principal.',
+    '    Ej: Catálogo de pinturas,Promociones',
+    '  descripcion — Texto libre (opcional).',
+    '  imagen_principal_url — Enlace de la imagen principal (opcional). Si queda vacía',
+    '    al crear, el sistema asigna una imagen automática; después la cambiás en el admin.',
+    '  ficha_tecnica_url — Enlace del PDF de ficha técnica (opcional).',
+    '  activo — TRUE o FALSE (también SI/NO). TRUE muestra el producto en la web.',
+    '  orden — Número entero (0 o más). Cuanto menor, antes aparece.',
     '',
-    'Hijos de producto (celda vacía/ausente = no modificar esa colección):',
-    '  presentaciones — valores separados por coma.',
-    '    Ej: 1 L,4 L,20 L',
-    '  acabados — nombres separados por punto y coma (solo nombre, sin URL).',
-    '    Ej: Mate;Satinado;Brilloso',
-    '  colores — nombre|#hex separados por punto y coma (sin URL).',
-    '    Ej: Blanco|#FFFFFF;Negro|#000000',
-    '  secciones — titulo|color_hex|contenido_html separados por punto y coma.',
-    '    El contenido es HTML (ej. <p>texto</p>). El color_hex es opcional:',
-    '    también podés poner titulo|contenido_html.',
-    '    Ej: Usos|#ff4b3c|<p>Ideal para interiores</p>',
-    '    Ej sin color: Descripción|<p>Pintura acrílica de alto rendimiento</p>',
-    '  imagenes_urls — URLs de galería separadas por coma (la primera es principal).',
-    '    Opcional: si no tenés URLs, dejá vacío; la imagen principal se asigna sola.',
-    'Celda con valor reemplaza la colección; el orden = índice en el separador.',
+    'Secciones (columna secciones):',
+    '  Cada sección va con el formato: titulo|número_de_ícono|color|contenido',
+    '  El número de ícono es el de la guía visual (1 a 10). El color es opcional',
+    '  (ej. #ff4b3c). El contenido es HTML:',
+    '    Ej: Usos|5|#ff4b3c|<p>Ideal para interiores</p>',
+    '    Ej sin color: Descripción|1|<p>Pintura acrílica de alto rendimiento</p>',
+    '  Varias secciones van separadas por punto y coma (;) y un solo producto',
+    '  no debería repetir el mismo ícono dos veces.',
+    '',
+    'Imágenes del producto (columna imagenes):',
+    '  Puede llevar URLs separadas por coma (la primera es la principal),',
+    '  o números de la guía visual (1 a 10) para usar un ícono de producto:',
+    '    Ej con URLs: https://…/foto1.jpg,https://…/foto2.jpg',
+    '    Ej con números: 1,5',
+    '  Si la dejás vacía, la imagen principal se asigna automáticamente.',
+    '',
+    'Otros detalles:',
+    '  presentaciones — separadas por coma. Ej: 1 L,4 L,20 L',
+    '  acabados — separados por punto y coma. Ej: Mate;Satinado;Brilloso',
+    '  colores — nombre|#hex separados por punto y coma. Ej: Blanco|#FFFFFF;Negro|#000000',
+    '  Una celda con valor reemplaza la colección; vacía = no se modifica.',
     '',
     'Límites: máximo 5000 filas y 10 MB por archivo.',
     'La fila de ejemplo usa IGNORE para que no se importe si subís la plantilla tal cual.',
@@ -290,7 +307,7 @@ export const EXAMPLE_ROWS: Record<BulkEntity, readonly string[]> = {
     'IGNORE',
     'ejemplo-producto',
     'Producto de ejemplo',
-    'catalogo-principal,otro-catalogo',
+    'Catálogo de ejemplo,Promociones',
     'Descripción del producto',
     '',
     'https://ejemplo.com/ficha.pdf',
@@ -299,8 +316,8 @@ export const EXAMPLE_ROWS: Record<BulkEntity, readonly string[]> = {
     '1 L,4 L,20 L',
     'Mate;Satinado',
     'Blanco|#FFFFFF;Negro|#000000',
-    'Usos|#ff4b3c|<p>Ideal para interiores</p>',
-    '',
+    '1|Usos|#ff4b3c|<p>Ideal para interiores</p>;2|Presentación|<p>Presentación en balde</p>',
+    '1,5',
   ],
 };
 
@@ -308,6 +325,34 @@ export const EXAMPLE_ROWS: Record<BulkEntity, readonly string[]> = {
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_ROWS = 5000;
 export const BATCH_SIZE = 50;
+
+/**
+ * Imágenes de producto (íconos) disponibles para la guía visual del import.
+ * Las columnas `secciones` y `imagenes` aceptan el número de posición (1-based)
+ * referenciando estas rutas; también se usan como auxiliares al crear productos
+ * sin imagen_principal_url.
+ */
+export const PRODUCT_ICON_IMAGES: readonly string[] = [
+  '/img/productos/icono-descripcion-100px.png',
+  '/img/productos/icono-presentacion-100px.png',
+  '/img/productos/icono-acabados-100px.png',
+  '/img/productos/icono-color-100px.png',
+  '/img/productos/icono-usos-100px.png',
+  '/img/productos/icono-preparacion-100px.png',
+  '/img/productos/icono-conservacion-100px.png',
+  '/img/productos/icono-aplicacion-100px.png',
+  '/img/productos/icono-caracteristicas-100px.png',
+  '/img/productos/icono-seguridad-100px.png',
+] as const;
+
+export function productIconByNumber(n: number): string | undefined {
+  return PRODUCT_ICON_IMAGES[n - 1];
+}
+
+export function productIconNumber(path: string): number {
+  const index = PRODUCT_ICON_IMAGES.indexOf(path);
+  return index >= 0 ? index + 1 : 0;
+}
 
 export const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
