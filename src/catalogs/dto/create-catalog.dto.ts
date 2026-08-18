@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -39,6 +40,14 @@ export class CreateCatalogDto {
   @IsOptional()
   @IsUrl({ require_tld: false })
   imageUrl?: string;
+
+  @ApiPropertyOptional({
+    description: 'Si false, oculta el hero de portada en /catalogo/:slug',
+    default: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  showCoverImage?: boolean;
 
   @ApiPropertyOptional({ description: 'URL del PDF descargable del catálogo' })
   @IsOptional()

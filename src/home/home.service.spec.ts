@@ -5,6 +5,7 @@ import { SiteSettingsService } from '../site-settings/site-settings.service';
 import { HomeService } from './home.service';
 import {
   DEFAULT_HOME_BANNER,
+  DEFAULT_HOME_FLOATING,
   DEFAULT_HOME_HEADER,
 } from './home.defaults';
 
@@ -42,7 +43,9 @@ describe('HomeService', () => {
     expect(result.banner.slides.length).toBe(DEFAULT_HOME_BANNER.slides.length);
     expect(result.categories.items).toEqual([]);
     expect(result.footer.copyright.designBy).toBe('Crayolito');
-    expect(result.floating.whatsapp.enabled).toBe(false);
+    expect(result.floating.whatsapp.enabled).toBe(
+      DEFAULT_HOME_FLOATING.whatsapp.enabled,
+    );
     expect(result.nav.items.length).toBeGreaterThan(0);
   });
 
@@ -188,5 +191,119 @@ describe('HomeService', () => {
         },
       }),
     ).rejects.toBeInstanceOf(BusinessException);
+  });
+
+  it('upsertSection rejects nav with fewer than 3 items', async () => {
+    await expect(
+      service.upsertSection('nav', {
+        items: [
+          { id: 'a', label: 'A', children: [] },
+          { id: 'b', label: 'B', children: [] },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(BusinessException);
+  });
+
+  it('upsertSection rejects nav with more than 5 items', async () => {
+    await expect(
+      service.upsertSection('nav', {
+        items: ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({
+          id,
+          label: id,
+          children: [],
+        })),
+      }),
+    ).rejects.toBeInstanceOf(BusinessException);
+  });
+
+  it('getAggregatedHome maps legacy footer address/phones to columns', async () => {
+    siteSettings.findManyByKeys.mockResolvedValue([
+      {
+        key: 'home.footer',
+        value: {
+          social: {
+            instagram: { url: '', show: false },
+            tiktok: { url: '', show: false },
+            facebook: { url: '', show: false },
+          },
+          copyright: { text: '©', designBy: 'Crayolito' },
+          address: ['Calle 1', 'La Paz'],
+          phones: ['+591 2 111'],
+        },
+      },
+    ]);
+    categoriesService.findByIds.mockResolvedValue([]);
+
+    const result = await service.getAggregatedHome();
+
+    expect(result.footer.columns).toEqual([
+      { type: 'text', lines: ['Calle 1', 'La Paz'], links: [] },
+      {
+        type: 'text',
+        lines: ['Consultas y pedidos', '+591 2 111'],
+        links: [],
+      },
+      { type: 'text', lines: [], links: [] },
+    ]);
+    expect(result.footer.widgetsBgColor).toBeUndefined();
+    expect(result.findProduct.sectionBgColor).toBe('#dd3333');
+    expect(result.findProduct.sectionTextColor).toBe('#ffffff');
+  });
+
+  it('getAggregatedHome migrates footer widget colors into find-product', async () => {
+    siteSettings.findManyByKeys.mockResolvedValue([
+      {
+        key: 'home.find-product',
+        value: { title: 'Buscá' },
+      },
+      {
+        key: 'home.footer',
+        value: {
+          social: {
+            instagram: { url: '', show: false },
+            tiktok: { url: '', show: false },
+            facebook: { url: '', show: false },
+          },
+          copyright: { text: '©', designBy: 'Crayolito' },
+          widgetsBgColor: '#112233',
+          widgetsTextColor: '#abcdef',
+        },
+      },
+    ]);
+    categoriesService.findByIds.mockResolvedValue([]);
+
+    const result = await service.getAggregatedHome();
+
+    expect(result.findProduct.sectionBgColor).toBe('#112233');
+    expect(result.findProduct.sectionTextColor).toBe('#abcdef');
+    expect(result.footer.widgetsBgColor).toBeUndefined();
+  });
+
+  it('getAggregatedHome truncates nav items over 5 and persists', async () => {
+    const items = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => ({
+      id,
+      label: id,
+      children: [],
+    }));
+    siteSettings.findManyByKeys.mockResolvedValue([
+      { key: 'home.nav', value: { items } },
+    ]);
+    siteSettings.upsert.mockResolvedValue({
+      key: 'home.nav',
+      value: { items: items.slice(0, 5) },
+      updatedAt: new Date(),
+    });
+    categoriesService.findByIds.mockResolvedValue([]);
+
+    const result = await service.getAggregatedHome();
+
+    expect(result.nav.items).toHaveLength(5);
+    expect(result.nav.items.map((i) => i.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(siteSettings.upsert).toHaveBeenCalledWith(
+      'home.nav',
+      expect.objectContaining({
+        value: expect.objectContaining({ items: expect.any(Array) }),
+      }),
+    );
   });
 });

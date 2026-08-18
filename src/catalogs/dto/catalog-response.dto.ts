@@ -7,6 +7,7 @@ export class CatalogResponseDto {
   slug: string;
   description: string | null;
   imageUrl: string | null;
+  showCoverImage: boolean;
   pdfUrl: string | null;
   pdfButtonLabel: string;
   createdAt: Date;
@@ -32,6 +33,7 @@ export class CatalogResponseDto {
       slug: entity.slug,
       description: entity.description,
       imageUrl: entity.imageUrl,
+      showCoverImage: entity.showCoverImage !== false,
       pdfUrl: entity.pdfUrl ?? null,
       pdfButtonLabel: entity.pdfButtonLabel ?? 'Descargar PDF',
       createdAt: entity.createdAt,

@@ -77,6 +77,8 @@ export const DEFAULT_HOME_BANNER: HomeBannerDto = {
 
 export const DEFAULT_HOME_FIND_PRODUCT: HomeFindProductDto = {
   title: 'Encuentra un producto',
+  sectionBgColor: '#dd3333',
+  sectionTextColor: '#ffffff',
 };
 
 export const DEFAULT_HOME_CATEGORIES: HomeCategoriesDto = {
@@ -87,12 +89,42 @@ export const DEFAULT_HOME_CATEGORIES: HomeCategoriesDto = {
 export const DEFAULT_HOME_FOOTER: HomeFooterDto = {
   topImageUrl: '/img/decor/red-paint.png',
   logoUrl: '/img/casa-color-logo.jpg',
+  columns: [
+    {
+      type: 'text',
+      lines: [
+        'Av. 6 de Agosto esq. Belisario Salinas',
+        'Sopocachi, La Paz',
+        'Bolivia',
+      ],
+    },
+    {
+      type: 'text',
+      lines: [
+        'Consultas y pedidos',
+        '+591 2 2421800',
+        '+591 3 3432200',
+        '+591 4 4451100',
+      ],
+    },
+    {
+      type: 'links',
+      links: [
+        { label: 'Empresa', href: '/empresa' },
+        { label: 'Catálogos', href: '/catalogos' },
+        { label: 'Aviso Legal', href: '/aviso-legal' },
+        { label: 'Política de Datos', href: '/politica-de-datos' },
+        { label: 'Contacto', href: '/contacto' },
+      ],
+    },
+  ],
   address: [
     'Av. 6 de Agosto esq. Belisario Salinas',
     'Sopocachi, La Paz',
     'Bolivia',
   ],
   phones: ['+591 2 2421800', '+591 3 3432200', '+591 4 4451100'],
+  /** @deprecated Preferí `columns` con type links. */
   legalLinks: [
     { label: 'Empresa', href: '/empresa' },
     { label: 'Catálogos', href: '/catalogos' },

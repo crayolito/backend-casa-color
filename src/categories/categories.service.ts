@@ -214,6 +214,7 @@ export class CategoriesService {
       description2: dto.description2 ?? null,
       coverImageUrl: dto.coverImageUrl ?? null,
       cardImageUrl: dto.cardImageUrl ?? null,
+      showCoverImage: dto.showCoverImage !== false,
     });
     const saved = await this.categories.save(category);
     return CategoryResponseDto.fromEntity(saved);
@@ -238,6 +239,8 @@ export class CategoriesService {
       category.coverImageUrl = dto.coverImageUrl ?? null;
     if (dto.cardImageUrl !== undefined)
       category.cardImageUrl = dto.cardImageUrl ?? null;
+    if (dto.showCoverImage !== undefined)
+      category.showCoverImage = dto.showCoverImage;
 
     const saved = await this.categories.save(category);
     return CategoryResponseDto.fromEntity(saved);

@@ -53,6 +53,9 @@ export class Catalog {
   @Column({ name: 'image_url', type: 'text', nullable: true })
   imageUrl: string | null;
 
+  @Column({ name: 'show_cover_image', type: 'boolean', default: true })
+  showCoverImage: boolean;
+
   @Column({ name: 'pdf_url', type: 'text', nullable: true })
   pdfUrl: string | null;
 

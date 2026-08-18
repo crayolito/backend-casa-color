@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsIn,
   IsOptional,
@@ -74,7 +75,8 @@ export class HomeNavItemDto {
 export class HomeNavDto {
   @ApiProperty({ type: [HomeNavItemDto] })
   @IsArray()
-  @ArrayMaxSize(20)
+  @ArrayMinSize(3)
+  @ArrayMaxSize(5)
   @ValidateNested({ each: true })
   @Type(() => HomeNavItemDto)
   items: HomeNavItemDto[];

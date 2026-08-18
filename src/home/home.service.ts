@@ -60,32 +60,38 @@ export class HomeService {
       byKey.get('home.banner'),
       DEFAULT_HOME_BANNER,
     ) as HomeBannerDto;
-    const findProduct = this.asOrDefault(
-      byKey.get('home.find-product'),
-      DEFAULT_HOME_FIND_PRODUCT,
-    ) as HomeFindProductDto;
+    const findProductStored = byKey.get('home.find-product');
+    const footerStored = byKey.get('home.footer');
+    const findProduct = this.normalizeFindProduct(
+      this.asOrDefault(
+        findProductStored,
+        DEFAULT_HOME_FIND_PRODUCT,
+      ) as HomeFindProductDto,
+      findProductStored,
+      footerStored,
+    );
     const categoriesConfig = this.asOrDefault(
       byKey.get('home.categories'),
       DEFAULT_HOME_CATEGORIES,
     ) as HomeCategoriesDto;
     const footer = this.normalizeFooter(
-      this.asOrDefault(
-        byKey.get('home.footer'),
-        DEFAULT_HOME_FOOTER,
-      ) as HomeFooterDto & {
+      this.asOrDefault(footerStored, DEFAULT_HOME_FOOTER) as HomeFooterDto & {
         social?: HomeFooterDto['social'] & {
           twitter?: { url?: string; show?: boolean };
         };
       },
+      footerStored,
     );
     const floating = this.asOrDefault(
       byKey.get('home.floating'),
       DEFAULT_HOME_FLOATING,
     ) as HomeFloatingDto;
-    const nav = this.asOrDefault(
-      byKey.get('home.nav'),
-      DEFAULT_HOME_NAV,
-    ) as HomeNavDto;
+    const nav = await this.normalizeNav(
+      this.asOrDefault(
+        byKey.get('home.nav'),
+        DEFAULT_HOME_NAV,
+      ) as HomeNavDto,
+    );
 
     const categories = await this.resolveCategories(categoriesConfig);
 
@@ -220,13 +226,73 @@ export class HomeService {
     return DEFAULT_HOME_HEADER;
   }
 
-  /** Expand-contract: twitter legacy → facebook. */
+  /**
+   * Si hay más de 5 ítems (límite actual del header), recorta y persiste.
+   * El mínimo de 3 solo se exige al guardar.
+   */
+  private async normalizeNav(raw: HomeNavDto): Promise<HomeNavDto> {
+    const items = Array.isArray(raw.items) ? raw.items : [];
+    if (items.length <= 5) {
+      return { ...raw, items };
+    }
+    const truncated: HomeNavDto = { ...raw, items: items.slice(0, 5) };
+    await this.siteSettings.upsert('home.nav', {
+      value: truncated as unknown as Record<string, unknown>,
+    });
+    return truncated;
+  }
+
+  /**
+   * Colores de la franja viven en find-product. Si el stored no los tiene
+   * y el footer guardó widgetsBgColor/widgetsTextColor (impl. previa), se migran.
+   */
+  private normalizeFindProduct(
+    raw: HomeFindProductDto,
+    findStored?: Record<string, unknown>,
+    footerStored?: Record<string, unknown>,
+  ): HomeFindProductDto {
+    const storedColors =
+      findStored && typeof findStored === 'object' && !Array.isArray(findStored)
+        ? (findStored as {
+            sectionBgColor?: string;
+            sectionTextColor?: string;
+          })
+        : undefined;
+    const footerColors =
+      footerStored && typeof footerStored === 'object' && !Array.isArray(footerStored)
+        ? (footerStored as {
+            widgetsBgColor?: string;
+            widgetsTextColor?: string;
+          })
+        : undefined;
+    return {
+      ...DEFAULT_HOME_FIND_PRODUCT,
+      ...raw,
+      sectionBgColor: this.hexOrDefault(
+        storedColors?.sectionBgColor,
+        this.hexOrDefault(
+          footerColors?.widgetsBgColor,
+          DEFAULT_HOME_FIND_PRODUCT.sectionBgColor,
+        ),
+      ),
+      sectionTextColor: this.hexOrDefault(
+        storedColors?.sectionTextColor,
+        this.hexOrDefault(
+          footerColors?.widgetsTextColor,
+          DEFAULT_HOME_FIND_PRODUCT.sectionTextColor,
+        ),
+      ),
+    };
+  }
+
+  /** Expand-contract: twitter → facebook; address/phones → columns. */
   private normalizeFooter(
     raw: HomeFooterDto & {
       social?: HomeFooterDto['social'] & {
         twitter?: { url?: string; show?: boolean };
       };
     },
+    stored?: Record<string, unknown>,
   ): HomeFooterDto {
     const social = raw.social ?? DEFAULT_HOME_FOOTER.social;
     const facebook =
@@ -234,9 +300,11 @@ export class HomeService {
       (social.twitter
         ? { url: social.twitter.url ?? '', show: !!social.twitter.show }
         : DEFAULT_HOME_FOOTER.social.facebook);
+    const { widgetsBgColor: _bg, widgetsTextColor: _text, ...rest } = raw;
     return {
       ...DEFAULT_HOME_FOOTER,
-      ...raw,
+      ...rest,
+      columns: this.resolveFooterColumns(raw, stored),
       social: {
         instagram: social.instagram ?? DEFAULT_HOME_FOOTER.social.instagram,
         tiktok: social.tiktok ?? DEFAULT_HOME_FOOTER.social.tiktok,
@@ -244,6 +312,108 @@ export class HomeService {
       },
       copyright: raw.copyright ?? DEFAULT_HOME_FOOTER.copyright,
     };
+  }
+
+  private resolveFooterColumns(
+    merged: HomeFooterDto,
+    stored?: Record<string, unknown>,
+  ): HomeFooterDto['columns'] {
+    const src =
+      stored && typeof stored === 'object' && !Array.isArray(stored)
+        ? (stored as unknown as HomeFooterDto)
+        : merged;
+
+    if (Array.isArray(src.columns) && src.columns.length === 3) {
+      const mapped = src.columns.map((col, index) =>
+        this.normalizeFooterColumn(col, index, src),
+      );
+      return mapped;
+    }
+
+    if (src.address?.length || src.phones?.length) {
+      const legal = (src.legalLinks ?? []).filter(
+        (l) => !!l.label?.trim() && !!l.href?.trim(),
+      );
+      return [
+        { type: 'text', lines: src.address ?? [], links: [] },
+        {
+          type: 'text',
+          lines: ['Consultas y pedidos', ...(src.phones ?? [])],
+          links: [],
+        },
+        legal.length > 0
+          ? { type: 'links', links: legal, lines: [] }
+          : { type: 'text', lines: [], links: [] },
+      ];
+    }
+
+    return DEFAULT_HOME_FOOTER.columns;
+  }
+
+  private normalizeFooterColumn(
+    col: NonNullable<HomeFooterDto['columns']>[number],
+    index: number,
+    src: HomeFooterDto,
+  ): NonNullable<HomeFooterDto['columns']>[number] {
+    const explicitType =
+      col.type === 'links' || col.type === 'html' || col.type === 'text'
+        ? col.type
+        : null;
+    const hasLinks = Array.isArray(col.links) && col.links.length > 0;
+    const html = typeof col.html === 'string' ? col.html.trim() : '';
+    const lines = (col.lines ?? []).map((line) => String(line)).slice(0, 8);
+
+    if (explicitType === 'html' || (!explicitType && html && !hasLinks)) {
+      return {
+        type: 'html',
+        lines: [],
+        links: [],
+        html: html.slice(0, 20000),
+      };
+    }
+
+    if (explicitType === 'links' || (!explicitType && hasLinks)) {
+      return {
+        type: 'links',
+        lines: [],
+        links: (col.links ?? [])
+          .filter((l) => !!l.label?.trim() && !!l.href?.trim())
+          .slice(0, 8)
+          .map((l) => ({ label: l.label.trim(), href: l.href.trim() })),
+        html: '',
+      };
+    }
+
+    // Columna 3 vacía + legalLinks legacy → migrar a links
+    if (
+      index === 2 &&
+      !explicitType &&
+      lines.every((l) => !l.trim()) &&
+      !html &&
+      (src.legalLinks?.length ?? 0) > 0
+    ) {
+      return {
+        type: 'links',
+        lines: [],
+        html: '',
+        links: (src.legalLinks ?? [])
+          .filter((l) => !!l.label?.trim() && !!l.href?.trim())
+          .slice(0, 8)
+          .map((l) => ({
+            label: String(l.label).trim(),
+            href: String(l.href).trim(),
+          })),
+      };
+    }
+
+    return { type: 'text', lines, links: [], html: '' };
+  }
+
+  private hexOrDefault(
+    value: string | undefined,
+    fallback: string | undefined,
+  ): string | undefined {
+    return value && /^#[0-9A-Fa-f]{6}$/.test(value) ? value : fallback;
   }
 
   private asOrDefault(

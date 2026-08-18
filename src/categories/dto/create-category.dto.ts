@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsOptional,
   IsString,
   IsUrl,
@@ -49,4 +50,12 @@ export class CreateCategoryDto {
   @IsOptional()
   @IsUrl({ require_tld: false })
   cardImageUrl?: string;
+
+  @ApiPropertyOptional({
+    description: 'Si false, oculta el hero de portada en /categoria/:slug',
+    default: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  showCoverImage?: boolean;
 }

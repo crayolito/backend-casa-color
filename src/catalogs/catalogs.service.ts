@@ -116,6 +116,7 @@ export class CatalogsService {
       slug,
       description: dto.description ?? null,
       imageUrl: dto.imageUrl ?? null,
+      showCoverImage: dto.showCoverImage !== false,
       pdfUrl: dto.pdfUrl ?? null,
       pdfButtonLabel: dto.pdfButtonLabel?.trim() || 'Descargar PDF',
     });
@@ -145,6 +146,8 @@ export class CatalogsService {
     if (dto.description !== undefined)
       catalog.description = dto.description ?? null;
     if (dto.imageUrl !== undefined) catalog.imageUrl = dto.imageUrl ?? null;
+    if (dto.showCoverImage !== undefined)
+      catalog.showCoverImage = dto.showCoverImage;
     if (dto.pdfUrl !== undefined) catalog.pdfUrl = dto.pdfUrl ?? null;
     if (dto.pdfButtonLabel !== undefined) {
       catalog.pdfButtonLabel =

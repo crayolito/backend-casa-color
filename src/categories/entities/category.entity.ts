@@ -32,6 +32,9 @@ export class Category {
   @Column({ name: 'card_image_url', type: 'text', nullable: true })
   cardImageUrl: string | null;
 
+  @Column({ name: 'show_cover_image', type: 'boolean', default: true })
+  showCoverImage: boolean;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
