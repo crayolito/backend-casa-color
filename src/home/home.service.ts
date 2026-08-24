@@ -68,7 +68,6 @@ export class HomeService {
         DEFAULT_HOME_FIND_PRODUCT,
       ) as HomeFindProductDto,
       findProductStored,
-      footerStored,
     );
     const categoriesConfig = this.asOrDefault(
       byKey.get('home.categories'),
@@ -227,15 +226,15 @@ export class HomeService {
   }
 
   /**
-   * Si hay más de 5 ítems (límite actual del header), recorta y persiste.
+   * Si hay más de 7 ítems (límite actual del header), recorta y persiste.
    * El mínimo de 3 solo se exige al guardar.
    */
   private async normalizeNav(raw: HomeNavDto): Promise<HomeNavDto> {
     const items = Array.isArray(raw.items) ? raw.items : [];
-    if (items.length <= 5) {
+    if (items.length <= 7) {
       return { ...raw, items };
     }
-    const truncated: HomeNavDto = { ...raw, items: items.slice(0, 5) };
+    const truncated: HomeNavDto = { ...raw, items: items.slice(0, 7) };
     await this.siteSettings.upsert('home.nav', {
       value: truncated as unknown as Record<string, unknown>,
     });
@@ -243,13 +242,12 @@ export class HomeService {
   }
 
   /**
-   * Colores de la franja viven en find-product. Si el stored no los tiene
-   * y el footer guardó widgetsBgColor/widgetsTextColor (impl. previa), se migran.
+   * Colores de la franja viven en find-product y son independientes de los
+   * del footer. Si el stored no tiene colores, se usa el default.
    */
   private normalizeFindProduct(
     raw: HomeFindProductDto,
     findStored?: Record<string, unknown>,
-    footerStored?: Record<string, unknown>,
   ): HomeFindProductDto {
     const storedColors =
       findStored && typeof findStored === 'object' && !Array.isArray(findStored)
@@ -258,29 +256,16 @@ export class HomeService {
             sectionTextColor?: string;
           })
         : undefined;
-    const footerColors =
-      footerStored && typeof footerStored === 'object' && !Array.isArray(footerStored)
-        ? (footerStored as {
-            widgetsBgColor?: string;
-            widgetsTextColor?: string;
-          })
-        : undefined;
     return {
       ...DEFAULT_HOME_FIND_PRODUCT,
       ...raw,
       sectionBgColor: this.hexOrDefault(
         storedColors?.sectionBgColor,
-        this.hexOrDefault(
-          footerColors?.widgetsBgColor,
-          DEFAULT_HOME_FIND_PRODUCT.sectionBgColor,
-        ),
+        DEFAULT_HOME_FIND_PRODUCT.sectionBgColor,
       ),
       sectionTextColor: this.hexOrDefault(
         storedColors?.sectionTextColor,
-        this.hexOrDefault(
-          footerColors?.widgetsTextColor,
-          DEFAULT_HOME_FIND_PRODUCT.sectionTextColor,
-        ),
+        DEFAULT_HOME_FIND_PRODUCT.sectionTextColor,
       ),
     };
   }
@@ -300,10 +285,17 @@ export class HomeService {
       (social.twitter
         ? { url: social.twitter.url ?? '', show: !!social.twitter.show }
         : DEFAULT_HOME_FOOTER.social.facebook);
-    const { widgetsBgColor: _bg, widgetsTextColor: _text, ...rest } = raw;
     return {
       ...DEFAULT_HOME_FOOTER,
-      ...rest,
+      ...raw,
+      widgetsBgColor: this.hexOrDefault(
+        raw.widgetsBgColor,
+        DEFAULT_HOME_FOOTER.widgetsBgColor,
+      ),
+      widgetsTextColor: this.hexOrDefault(
+        raw.widgetsTextColor,
+        DEFAULT_HOME_FOOTER.widgetsTextColor,
+      ),
       columns: this.resolveFooterColumns(raw, stored),
       social: {
         instagram: social.instagram ?? DEFAULT_HOME_FOOTER.social.instagram,

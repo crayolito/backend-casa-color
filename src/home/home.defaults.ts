@@ -89,6 +89,8 @@ export const DEFAULT_HOME_CATEGORIES: HomeCategoriesDto = {
 export const DEFAULT_HOME_FOOTER: HomeFooterDto = {
   topImageUrl: '/img/decor/red-paint.png',
   logoUrl: '/img/casa-color-logo.jpg',
+  widgetsBgColor: '#dd3333',
+  widgetsTextColor: '#ffffff',
   columns: [
     {
       type: 'text',

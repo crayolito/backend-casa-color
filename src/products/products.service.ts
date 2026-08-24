@@ -198,7 +198,8 @@ export class ProductsService {
         title: dto.title,
         slug,
         description: dto.description ?? null,
-        mainImageUrl: dto.mainImageUrl ?? null,
+        mainImageUrl:
+          dto.mainImageUrl ?? this.deriveMainImageUrl(dto.images) ?? null,
         technicalSheetUrl: dto.technicalSheetUrl ?? null,
         isActive: dto.isActive ?? true,
         displayOrder: dto.displayOrder ?? 0,
@@ -240,6 +241,8 @@ export class ProductsService {
         product.description = dto.description ?? null;
       if (dto.mainImageUrl !== undefined)
         product.mainImageUrl = dto.mainImageUrl ?? null;
+      else if (dto.images !== undefined)
+        product.mainImageUrl = this.deriveMainImageUrl(dto.images) ?? null;
       if (dto.technicalSheetUrl !== undefined)
         product.technicalSheetUrl = dto.technicalSheetUrl ?? null;
       if (dto.isActive !== undefined) product.isActive = dto.isActive;
@@ -451,6 +454,16 @@ export class ProductsService {
         HttpStatus.CONFLICT,
       );
     }
+  }
+
+  /** Imagen principal (isMain) o la primera; undefined si no hay imágenes. */
+  private deriveMainImageUrl(
+    images?: ImageInputDto[],
+  ): string | undefined {
+    if (!Array.isArray(images) || images.length === 0) {
+      return undefined;
+    }
+    return images.find((i) => i.isMain)?.url ?? images[0]?.url;
   }
 }
 

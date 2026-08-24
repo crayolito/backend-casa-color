@@ -137,17 +137,16 @@ export class HomeFooterDto {
   columns?: HomeFooterColumnDto[];
 
   /**
-   * @deprecated Colores de la franja viven en `home.find-product`
-   * (`sectionBgColor` / `sectionTextColor`). Se migran al leer si faltan allá.
+   * Color de fondo del bloque rojo (franja con las 3 columnas del footer).
    */
-  @ApiPropertyOptional({ example: '#dd3333', deprecated: true })
+  @ApiPropertyOptional({ example: '#dd3333' })
   @IsOptional()
   @IsString()
   @Matches(HEX_COLOR)
   widgetsBgColor?: string;
 
-  /** @deprecated Ver `widgetsBgColor`. */
-  @ApiPropertyOptional({ example: '#ffffff', deprecated: true })
+  /** Color de texto del bloque rojo. Ver `widgetsBgColor`. */
+  @ApiPropertyOptional({ example: '#ffffff' })
   @IsOptional()
   @IsString()
   @Matches(HEX_COLOR)

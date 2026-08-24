@@ -133,6 +133,13 @@ describe('ProductsService', () => {
     expect(result.catalogs.length).toBeGreaterThanOrEqual(1);
     expect(dataSource.transaction).toHaveBeenCalled();
     expect(manager.query).toHaveBeenCalled();
+
+    const created = (manager.create as jest.Mock).mock.calls.find(
+      (c) => c[0]?.name === 'Product',
+    )?.[1] as { mainImageUrl?: string } | undefined;
+    expect(created?.mainImageUrl).toBe(
+      'https://res.cloudinary.com/demo/image/upload/v1/a.jpg',
+    );
   });
 
   it('create accepts legacy catalogId', async () => {
@@ -205,6 +212,11 @@ describe('ProductsService', () => {
     expect(saved).toBeDefined();
     expect(saved?.[0].isMain).toBe(true);
     expect(saved?.[1].isMain).toBe(false);
+
+    const created = (manager.create as jest.Mock).mock.calls.find(
+      (c) => c[0]?.name === 'Product',
+    )?.[1] as { mainImageUrl?: string } | undefined;
+    expect(created?.mainImageUrl).toBe('https://x/a.jpg');
   });
 
   it('findBySlug throws when inactive/missing', async () => {

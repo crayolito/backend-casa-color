@@ -204,10 +204,10 @@ describe('HomeService', () => {
     ).rejects.toBeInstanceOf(BusinessException);
   });
 
-  it('upsertSection rejects nav with more than 5 items', async () => {
+  it('upsertSection rejects nav with more than 7 items', async () => {
     await expect(
       service.upsertSection('nav', {
-        items: ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({
+        items: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({
           id,
           label: id,
           children: [],
@@ -245,12 +245,12 @@ describe('HomeService', () => {
       },
       { type: 'text', lines: [], links: [] },
     ]);
-    expect(result.footer.widgetsBgColor).toBeUndefined();
+    expect(result.footer.widgetsBgColor).toBe('#dd3333');
     expect(result.findProduct.sectionBgColor).toBe('#dd3333');
     expect(result.findProduct.sectionTextColor).toBe('#ffffff');
   });
 
-  it('getAggregatedHome migrates footer widget colors into find-product', async () => {
+  it('getAggregatedHome keeps footer widget colors without leaking into find-product', async () => {
     siteSettings.findManyByKeys.mockResolvedValue([
       {
         key: 'home.find-product',
@@ -274,13 +274,16 @@ describe('HomeService', () => {
 
     const result = await service.getAggregatedHome();
 
-    expect(result.findProduct.sectionBgColor).toBe('#112233');
-    expect(result.findProduct.sectionTextColor).toBe('#abcdef');
-    expect(result.footer.widgetsBgColor).toBeUndefined();
+    // El footer conserva sus colores propios (ya no se descartan)…
+    expect(result.footer.widgetsBgColor).toBe('#112233');
+    expect(result.footer.widgetsTextColor).toBe('#abcdef');
+    // …pero find-product usa los suyos (default) y no migra desde el footer.
+    expect(result.findProduct.sectionBgColor).toBe('#dd3333');
+    expect(result.findProduct.sectionTextColor).toBe('#ffffff');
   });
 
-  it('getAggregatedHome truncates nav items over 5 and persists', async () => {
-    const items = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => ({
+  it('getAggregatedHome truncates nav items over 7 and persists', async () => {
+    const items = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({
       id,
       label: id,
       children: [],
@@ -290,15 +293,23 @@ describe('HomeService', () => {
     ]);
     siteSettings.upsert.mockResolvedValue({
       key: 'home.nav',
-      value: { items: items.slice(0, 5) },
+      value: { items: items.slice(0, 7) },
       updatedAt: new Date(),
     });
     categoriesService.findByIds.mockResolvedValue([]);
 
     const result = await service.getAggregatedHome();
 
-    expect(result.nav.items).toHaveLength(5);
-    expect(result.nav.items.map((i) => i.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(result.nav.items).toHaveLength(7);
+    expect(result.nav.items.map((i) => i.id)).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+      'f',
+      'g',
+    ]);
     expect(siteSettings.upsert).toHaveBeenCalledWith(
       'home.nav',
       expect.objectContaining({

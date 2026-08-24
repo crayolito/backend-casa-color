@@ -76,7 +76,7 @@ export class HomeNavDto {
   @ApiProperty({ type: [HomeNavItemDto] })
   @IsArray()
   @ArrayMinSize(3)
-  @ArrayMaxSize(5)
+  @ArrayMaxSize(7)
   @ValidateNested({ each: true })
   @Type(() => HomeNavItemDto)
   items: HomeNavItemDto[];
