@@ -1,7 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { Category } from '../categories/entities/category.entity';
 import { BusinessException } from '../common/errors/business.exception';
+import { Product } from '../products/entities/product.entity';
 import { Catalog } from './entities/catalog.entity';
 import { CatalogsService } from './catalogs.service';
 
@@ -19,6 +21,24 @@ describe('CatalogsService', () => {
     existsBy: jest.fn(),
     findBy: jest.fn(),
   };
+
+  const dataSource = {
+    transaction: jest.fn(),
+  };
+
+  function mockTransaction() {
+    const entityManager = {
+      findOne: jest.fn(),
+      find: jest.fn(),
+      query: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    dataSource.transaction.mockImplementation(async (cb: (em: typeof entityManager) => Promise<void>) =>
+      cb(entityManager),
+    );
+    return entityManager;
+  }
 
   const baseCatalog = {
     id: 1,
@@ -41,6 +61,7 @@ describe('CatalogsService', () => {
         CatalogsService,
         { provide: getRepositoryToken(Catalog), useValue: catalogs },
         { provide: getRepositoryToken(Category), useValue: categories },
+        { provide: DataSource, useValue: dataSource },
       ],
     }).compile();
     service = module.get(CatalogsService);
@@ -158,33 +179,59 @@ describe('CatalogsService', () => {
     expect(result.meta.total).toBe(1);
   });
 
-  it('findIdByName resolves id case-insensitive', async () => {
-    const qb = {
-      where: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      getOne: jest.fn().mockResolvedValue({ id: 12 }),
-    };
-    catalogs.createQueryBuilder.mockReturnValue(qb);
+  describe('remove (orphan products)', () => {
+    it('CA-DEL4: promotes next catalog when removing principal', async () => {
+      const em = mockTransaction();
+      em.findOne
+        .mockResolvedValueOnce({ id: 5, name: 'K', slug: 'k' })
+        .mockResolvedValueOnce({
+          id: 100,
+          catalogId: 5,
+          catalogs: [{ id: 5 }, { id: 6 }],
+        });
+      em.find.mockResolvedValue([]);
+      em.query
+        .mockResolvedValueOnce([{ product_id: 100 }])
+        .mockResolvedValue(undefined);
+      em.save.mockImplementation(async (p: Product) => p);
+      em.delete.mockResolvedValue(undefined);
 
-    const result = await service.findIdByName('latex');
+      await service.remove(5);
 
-    expect(result).toBe(12);
-    expect(qb.where).toHaveBeenCalledWith(
-      'LOWER(catalog.name) = LOWER(:name)',
-      { name: 'latex' },
-    );
-  });
+      expect(em.save).toHaveBeenCalledWith(
+        expect.objectContaining({ catalogId: 6 }),
+      );
+      expect(em.delete).toHaveBeenCalledWith(Catalog, 5);
+    });
 
-  it('findIdByName returns null when not found', async () => {
-    const qb = {
-      where: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      getOne: jest.fn().mockResolvedValue(null),
-    };
-    catalogs.createQueryBuilder.mockReturnValue(qb);
+    it('CA-DEL5: null catalog_id when last catalog removed', async () => {
+      const em = mockTransaction();
+      em.findOne
+        .mockResolvedValueOnce({ id: 5, name: 'K', slug: 'k' })
+        .mockResolvedValueOnce({
+          id: 100,
+          catalogId: 5,
+          catalogs: [{ id: 5 }],
+        });
+      em.find.mockResolvedValue([]);
+      em.query.mockResolvedValueOnce([{ product_id: 100 }]).mockResolvedValue(undefined);
+      em.save.mockImplementation(async (p: Product) => p);
+      em.delete.mockResolvedValue(undefined);
 
-    const result = await service.findIdByName('no-existe');
+      await service.remove(5);
 
-    expect(result).toBeNull();
+      expect(em.save).toHaveBeenCalledWith(
+        expect.objectContaining({ catalogId: null }),
+      );
+    });
+
+    it('throws when catalog not found', async () => {
+      const em = mockTransaction();
+      em.findOne.mockResolvedValueOnce(null);
+
+      await expect(service.remove(999)).rejects.toBeInstanceOf(
+        BusinessException,
+      );
+    });
   });
 });

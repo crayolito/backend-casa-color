@@ -2,6 +2,11 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import {
+  idsAfterRemoval,
+  primaryAndExtras,
+  unifiedCategoryIds,
+} from '../common/utils/ordered-relations';
+import {
   buildPaginatedMeta,
   PaginatedMeta,
 } from '../common/dto/pagination-query.dto';
@@ -247,8 +252,42 @@ export class CategoriesService {
   }
 
   async remove(id: number): Promise<void> {
-    const category = await this.findEntityById(id);
-    await this.categories.remove(category);
+    await this.categories.manager.transaction(async (manager) => {
+      const category = await manager.findOne(Category, { where: { id } });
+      if (!category) {
+        throw new BusinessException(
+          ErrorCodes.CATEGORY_NOT_FOUND,
+          'Categoría no encontrada',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+
+      const linkedCatalogs = await manager
+        .createQueryBuilder(Catalog, 'c')
+        .leftJoinAndSelect('c.extraCategories', 'extra')
+        .where('c.categoryId = :id', { id })
+        .orWhere('extra.id = :id', { id })
+        .getMany();
+
+      for (const catalog of linkedCatalogs) {
+        const without = idsAfterRemoval(unifiedCategoryIds(catalog), id);
+        const { primaryId, extraIds } = primaryAndExtras(without);
+        catalog.categoryId = primaryId;
+        if (extraIds.length === 0) {
+          catalog.extraCategories = [];
+        } else {
+          const found = await manager.find(Category, {
+            where: { id: In(extraIds) },
+          });
+          catalog.extraCategories = extraIds
+            .map((cid) => found.find((c) => c.id === cid))
+            .filter((c): c is Category => c != null);
+        }
+        await manager.save(catalog);
+      }
+
+      await manager.delete(Category, id);
+    });
   }
 
   private async findEntityById(id: number): Promise<Category> {

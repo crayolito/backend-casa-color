@@ -1,6 +1,12 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
+import {
+  idsAfterRemoval,
+  primaryAndExtras,
+  unifiedCatalogIds,
+} from '../common/utils/ordered-relations';
+import { Product } from '../products/entities/product.entity';
 import { Category } from '../categories/entities/category.entity';
 import {
   buildPaginatedMeta,
@@ -21,6 +27,7 @@ export class CatalogsService {
     private readonly catalogs: Repository<Catalog>,
     @InjectRepository(Category)
     private readonly categories: Repository<Category>,
+    private readonly dataSource: DataSource,
   ) {}
 
   async findAllPublic(
@@ -92,16 +99,6 @@ export class CatalogsService {
     return catalog?.id ?? null;
   }
 
-  /** Busca por nombre visible, ignorando mayúsculas/minúsculas. */
-  async findIdByName(name: string): Promise<number | null> {
-    const catalog = await this.catalogs
-      .createQueryBuilder('catalog')
-      .where('LOWER(catalog.name) = LOWER(:name)', { name })
-      .select('catalog.id')
-      .getOne();
-    return catalog?.id ?? null;
-  }
-
   async create(dto: CreateCatalogDto): Promise<CatalogResponseDto> {
     const categoryId = dto.categoryId ?? null;
     if (categoryId !== null) {
@@ -164,8 +161,58 @@ export class CatalogsService {
   }
 
   async remove(id: number): Promise<void> {
-    const catalog = await this.findEntityById(id);
-    await this.catalogs.remove(catalog);
+    await this.dataSource.transaction(async (manager) => {
+      const catalog = await manager.findOne(Catalog, { where: { id } });
+      if (!catalog) {
+        throw new BusinessException(
+          ErrorCodes.CATALOG_NOT_FOUND,
+          'Catálogo no encontrado',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+
+      const mnRows: Array<{ product_id: number }> = await manager.query(
+        `SELECT DISTINCT product_id FROM product_catalogs WHERE catalog_id = $1`,
+        [id],
+      );
+      const primaryProducts = await manager.find(Product, {
+        where: { catalogId: id },
+        select: ['id'],
+      });
+      const productIds = [
+        ...new Set([
+          ...mnRows.map((r) => r.product_id),
+          ...primaryProducts.map((p) => p.id),
+        ]),
+      ];
+
+      for (const productId of productIds) {
+        const product = await manager.findOne(Product, {
+          where: { id: productId },
+          relations: { catalogs: true },
+        });
+        if (!product) continue;
+
+        const without = idsAfterRemoval(unifiedCatalogIds(product), id);
+        const { primaryId } = primaryAndExtras(without);
+        product.catalogId = primaryId;
+
+        await manager.query(
+          `DELETE FROM product_catalogs WHERE product_id = $1`,
+          [productId],
+        );
+        for (const catalogId of without) {
+          await manager.query(
+            `INSERT INTO product_catalogs (product_id, catalog_id) VALUES ($1, $2)
+             ON CONFLICT DO NOTHING`,
+            [productId, catalogId],
+          );
+        }
+        await manager.save(product);
+      }
+
+      await manager.delete(Catalog, id);
+    });
   }
 
   private async findByIdAdmin(id: number): Promise<CatalogResponseDto> {

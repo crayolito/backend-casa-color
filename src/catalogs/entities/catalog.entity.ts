@@ -23,7 +23,7 @@ export class Catalog {
   categoryId: number | null;
 
   @ManyToOne(() => Category, (category) => category.catalogs, {
-    onDelete: 'CASCADE',
+    onDelete: 'SET NULL',
     nullable: true,
   })
   @JoinColumn({ name: 'category_id' })

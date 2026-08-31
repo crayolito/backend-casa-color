@@ -16,6 +16,9 @@ describe('CategoriesService', () => {
     save: jest.fn(),
     remove: jest.fn(),
     createQueryBuilder: jest.fn(),
+    manager: {
+      transaction: jest.fn(),
+    },
   };
   const catalogs = {
     createQueryBuilder: jest.fn(),
@@ -197,5 +200,115 @@ describe('CategoriesService', () => {
     const result = await service.getCatalogTreesForCategoryIds([1, 2]);
     expect(result.get(1)).toEqual([]);
     expect(result.get(2)).toEqual([]);
+  });
+
+  function mockTransaction() {
+    const entityManager = {
+      findOne: jest.fn(),
+      find: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+      createQueryBuilder: jest.fn(),
+    };
+    categories.manager.transaction.mockImplementation(
+      async (cb: (em: typeof entityManager) => Promise<void>) => cb(entityManager),
+    );
+    return entityManager;
+  }
+
+  describe('remove (orphan catalogs)', () => {
+    it('CA-DEL1: nulls category_id when only principal', async () => {
+      const em = mockTransaction();
+      em.findOne.mockResolvedValueOnce({ id: 1, name: 'A', slug: 'a' });
+      const catalog = {
+        id: 10,
+        categoryId: 1,
+        extraCategories: [] as Category[],
+      };
+      em.createQueryBuilder.mockReturnValue({
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        orWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([catalog]),
+      });
+      em.save.mockImplementation(async (c: Catalog) => c);
+      em.delete.mockResolvedValue(undefined);
+
+      await service.remove(1);
+
+      expect(em.save).toHaveBeenCalledWith(
+        expect.objectContaining({ categoryId: null, extraCategories: [] }),
+      );
+      expect(em.delete).toHaveBeenCalledWith(Category, 1);
+    });
+
+    it('CA-DEL2: promotes first extra when principal removed', async () => {
+      const em = mockTransaction();
+      em.findOne
+        .mockResolvedValueOnce({ id: 1, name: 'A', slug: 'a' })
+        .mockResolvedValueOnce([{ id: 2 }, { id: 3 }]);
+      const catalog = {
+        id: 10,
+        categoryId: 1,
+        extraCategories: [
+          { id: 2, name: 'B', slug: 'b' },
+          { id: 3, name: 'C', slug: 'c' },
+        ],
+      };
+      em.createQueryBuilder.mockReturnValue({
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        orWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([catalog]),
+      });
+      em.find.mockResolvedValue([
+        { id: 2, name: 'B', slug: 'b' },
+        { id: 3, name: 'C', slug: 'c' },
+      ]);
+      em.save.mockImplementation(async (c: Catalog) => c);
+      em.delete.mockResolvedValue(undefined);
+
+      await service.remove(1);
+
+      expect(em.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          categoryId: 2,
+          extraCategories: [expect.objectContaining({ id: 3 })],
+        }),
+      );
+    });
+
+    it('CA-DEL3: removes extra only, keeps principal', async () => {
+      const em = mockTransaction();
+      em.findOne
+        .mockResolvedValueOnce({ id: 3, name: 'C', slug: 'c' })
+        .mockResolvedValueOnce([{ id: 2 }]);
+      const catalog = {
+        id: 10,
+        categoryId: 1,
+        extraCategories: [
+          { id: 2, name: 'B', slug: 'b' },
+          { id: 3, name: 'C', slug: 'c' },
+        ],
+      };
+      em.createQueryBuilder.mockReturnValue({
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        orWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([catalog]),
+      });
+      em.find.mockResolvedValue([{ id: 2, name: 'B', slug: 'b' }]);
+      em.save.mockImplementation(async (c: Catalog) => c);
+      em.delete.mockResolvedValue(undefined);
+
+      await service.remove(3);
+
+      expect(em.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          categoryId: 1,
+          extraCategories: [expect.objectContaining({ id: 2 })],
+        }),
+      );
+    });
   });
 });

@@ -52,7 +52,6 @@ describe('BulkDataService', () => {
   };
   const catalogs = {
     findIdBySlug: jest.fn(),
-    findIdByName: jest.fn(),
     findAllPublic: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
@@ -258,7 +257,7 @@ describe('BulkDataService', () => {
       },
     );
 
-    it('buildExport(products) usa nombres de catálogos múltiples', async () => {
+    it('buildExport(products) usa slugs de catálogos múltiples', async () => {
       products.findAllAdmin.mockResolvedValue({
         data: [
           {
@@ -283,7 +282,7 @@ describe('BulkDataService', () => {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(buf as unknown as ExcelJS.Buffer);
       const sheet = wb.getWorksheet(DATA_SHEET_NAMES_ES.products)!;
-      expect(sheet.getRow(2).getCell(4).value).toBe('P,S');
+      expect(sheet.getRow(2).getCell(4).value).toBe('principal,secundario');
     });
 
     it('buildExport(products) convierte descripcion HTML a rich text', async () => {
@@ -416,7 +415,7 @@ describe('BulkDataService', () => {
             Command: 'NEW',
             Slug: 'cat',
             Name: 'Cat',
-            CategorySlug: 'nope',
+            CategorySlugs: 'nope',
           },
         ],
       });
@@ -448,7 +447,7 @@ describe('BulkDataService', () => {
             Command: 'NEW',
             Slug: 'latex',
             Name: 'Latex',
-            CategorySlug: 'pinturas',
+            CategorySlugs: 'pinturas',
           },
         ],
         Products: [
@@ -456,7 +455,7 @@ describe('BulkDataService', () => {
             Command: 'MERGE',
             Slug: 'prod-1',
             Title: 'Prod',
-            CatalogSlug: 'latex',
+            CatalogSlugs: 'latex',
           },
         ],
       });
@@ -472,11 +471,11 @@ describe('BulkDataService', () => {
       );
     });
 
-    it('Products import con catálogos múltiples por nombre (ES)', async () => {
-      catalogs.findIdByName.mockReset();
+    it('Products import con catálogos múltiples por slug (ES)', async () => {
+      catalogs.findIdBySlug.mockReset();
       products.findIdBySlug.mockReset();
       products.create.mockReset();
-      catalogs.findIdByName
+      catalogs.findIdBySlug
         .mockResolvedValueOnce(10)
         .mockResolvedValueOnce(11);
       products.findIdBySlug.mockResolvedValue(null);
@@ -487,7 +486,7 @@ describe('BulkDataService', () => {
           comando: 'NEW',
           slug: 'p1',
           titulo: 'Producto',
-          catalogo_nombres: 'Catálogo principal,Catálogo extra',
+          catalogos_slug: 'catalogo-principal,catalogo-extra',
         },
       ]);
       const result = await service.importEntityFile('products', asMulter(buf));
@@ -499,31 +498,25 @@ describe('BulkDataService', () => {
       );
     });
 
-    it('Products import acepta slugs legacy vía fallback', async () => {
-      catalogs.findIdByName.mockReset();
+    it('Products import rechaza slug inexistente', async () => {
       catalogs.findIdBySlug.mockReset();
       products.findIdBySlug.mockReset();
       products.create.mockReset();
-      catalogs.findIdByName.mockResolvedValue(null);
-      catalogs.findIdBySlug.mockResolvedValue(10);
+      catalogs.findIdBySlug.mockResolvedValue(null);
       products.findIdBySlug.mockResolvedValue(null);
-      products.create.mockResolvedValue({});
 
       const buf = await buildEntityWorkbook('products', [
         {
           comando: 'NEW',
           slug: 'p2',
           titulo: 'Producto 2',
-          catalogo_nombres: 'slug-legacy-1',
+          catalogos_slug: 'no-existe',
         },
       ]);
       const result = await service.importEntityFile('products', asMulter(buf));
-      expect(result.summary.succeeded).toBe(1);
-      expect(products.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          catalogIds: [10],
-        }),
-      );
+      expect(result.summary.succeeded).toBe(0);
+      expect(result.summary.failed).toBe(1);
+      expect(products.create).not.toHaveBeenCalled();
     });
   });
 
@@ -593,7 +586,7 @@ describe('BulkDataService', () => {
       comando: 'NEW',
       slug: 'prod-hijos',
       titulo: 'Con hijos',
-      catalogo_nombres: 'Catálogo Uno',
+      catalogos_slug: 'catalogo-uno',
       presentaciones: '1 L,4 L',
       acabados: 'Mate;Satinado',
       colores: 'Blanco|#FFFFFF;Negro|#000000',
@@ -602,7 +595,7 @@ describe('BulkDataService', () => {
     };
 
     it('NEW with all children passes arrays to create', async () => {
-      catalogs.findIdByName.mockResolvedValue(10);
+      catalogs.findIdBySlug.mockResolvedValue(10);
       products.findIdBySlug.mockResolvedValue(null);
       products.create.mockResolvedValue({});
 
@@ -651,7 +644,7 @@ describe('BulkDataService', () => {
     });
 
     it('imagenes first URL becomes mainImageUrl', async () => {
-      catalogs.findIdByName.mockResolvedValue(10);
+      catalogs.findIdBySlug.mockResolvedValue(10);
       products.findIdBySlug.mockResolvedValue(null);
       products.create.mockResolvedValue({});
 
@@ -660,7 +653,7 @@ describe('BulkDataService', () => {
           comando: 'NEW',
           slug: 'con-img',
           titulo: 'Con imagen',
-          catalogo_nombres: 'Catálogo Uno',
+          catalogos_slug: 'catalogo-uno',
           imagenes: 'https://cdn/principal.jpg,https://cdn/extra.jpg',
         },
       ]);
@@ -677,19 +670,19 @@ describe('BulkDataService', () => {
     });
 
     it('legacy imagen_principal_url header maps to imagenes', async () => {
-      catalogs.findIdByName.mockResolvedValue(10);
+      catalogs.findIdBySlug.mockResolvedValue(10);
       products.findIdBySlug.mockResolvedValue(5);
       products.update.mockResolvedValue({});
 
       const wb = new ExcelJS.Workbook();
       wb.addWorksheet(LEEME_SHEET_NAME);
       const ws = wb.addWorksheet(DATA_SHEET_NAMES_ES.products);
-      ws.addRow(['comando', 'slug', 'titulo', 'catalogo_nombres', 'imagen_principal_url']);
+      ws.addRow(['comando', 'slug', 'titulo', 'catalogos_slug', 'imagen_principal_url']);
       ws.addRow([
         'MERGE',
         'legacy-img',
         'Legacy',
-        'Catálogo Uno',
+        'catalogo-uno',
         'https://cdn/legacy.jpg',
       ]);
       const buf = Buffer.from(await wb.xlsx.writeBuffer());
@@ -705,8 +698,48 @@ describe('BulkDataService', () => {
       );
     });
 
+    it('MERGE product activo FALSE persists isActive', async () => {
+      products.findIdBySlug.mockResolvedValue(12);
+      products.update.mockResolvedValue({});
+
+      const buf = await buildEntityWorkbook('products', [
+        {
+          comando: 'MERGE',
+          slug: 'prod-off',
+          titulo: 'Apagado',
+          catalogos_slug: 'catalogo-uno',
+          activo: 'FALSE',
+        },
+      ]);
+      const result = await service.importEntityFile('products', asMulter(buf));
+      expect(result.summary.succeeded).toBe(1);
+      expect(products.update).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({ isActive: false }),
+      );
+    });
+
+    it('import rejects invalid activo with VALIDATION_ERROR', async () => {
+      products.findIdBySlug.mockResolvedValue(12);
+      catalogs.findIdBySlug.mockResolvedValue(10);
+
+      const buf = await buildEntityWorkbook('products', [
+        {
+          comando: 'MERGE',
+          slug: 'bad-active',
+          titulo: 'X',
+          catalogos_slug: 'catalogo-uno',
+          activo: 'quizas',
+        },
+      ]);
+      const result = await service.importEntityFile('products', asMulter(buf));
+      expect(result.summary.failed).toBe(1);
+      expect(result.rows[0].code).toBe(ErrorCodes.VALIDATION_ERROR);
+      expect(result.rows[0].message).toContain('activo');
+    });
+
     it('NEW without imagen_principal_url assigns pool image', async () => {
-      catalogs.findIdByName.mockResolvedValue(10);
+      catalogs.findIdBySlug.mockResolvedValue(10);
       products.findIdBySlug.mockResolvedValue(null);
       products.create.mockResolvedValue({});
 
@@ -715,7 +748,7 @@ describe('BulkDataService', () => {
           comando: 'NEW',
           slug: 'sin-img',
           titulo: 'Sin imagen',
-          catalogo_nombres: 'Catálogo Uno',
+          catalogos_slug: 'catalogo-uno',
         },
       ]);
       await service.importEntityFile('products', asMulter(buf));
@@ -727,7 +760,7 @@ describe('BulkDataService', () => {
     });
 
     it('accepts legacy encodings and maps seccion icon', async () => {
-      catalogs.findIdByName.mockResolvedValue(10);
+      catalogs.findIdBySlug.mockResolvedValue(10);
       products.findIdBySlug.mockResolvedValue(null);
       products.create.mockResolvedValue({});
 
@@ -736,7 +769,7 @@ describe('BulkDataService', () => {
           comando: 'NEW',
           slug: 'legacy',
           titulo: 'Legacy',
-          catalogo_nombres: 'Catálogo Uno',
+          catalogos_slug: 'catalogo-uno',
           acabados: 'Mate|https://cdn/mate.jpg;Satinado',
           colores: 'Rojo|#FF0000|https://cdn/rojo.jpg',
           secciones: 'Usos|/img/icon.png|#ff4b3c|<p>Usos</p>',
@@ -764,7 +797,7 @@ describe('BulkDataService', () => {
     });
 
     it('maps seccion number to product icon pool', async () => {
-      catalogs.findIdByName.mockResolvedValue(10);
+      catalogs.findIdBySlug.mockResolvedValue(10);
       products.findIdBySlug.mockResolvedValue(null);
       products.create.mockResolvedValue({});
 
@@ -773,7 +806,7 @@ describe('BulkDataService', () => {
           comando: 'NEW',
           slug: 'icons',
           titulo: 'Con íconos',
-          catalogo_nombres: 'Catálogo Uno',
+          catalogos_slug: 'catalogo-uno',
           secciones:
             'Usos|5|#ff4b3c|<p>Usos</p>;Descripción|1|<p>Descripción</p>',
         },
@@ -801,7 +834,7 @@ describe('BulkDataService', () => {
     });
 
     it('maps imagenes numbers to product icon pool', async () => {
-      catalogs.findIdByName.mockResolvedValue(10);
+      catalogs.findIdBySlug.mockResolvedValue(10);
       products.findIdBySlug.mockResolvedValue(null);
       products.create.mockResolvedValue({});
 
@@ -810,7 +843,7 @@ describe('BulkDataService', () => {
           comando: 'NEW',
           slug: 'imgs',
           titulo: 'Con imágenes numéricas',
-          catalogo_nombres: 'Catálogo Uno',
+          catalogos_slug: 'catalogo-uno',
           imagenes: '1,5',
         },
       ]);
@@ -859,14 +892,14 @@ describe('BulkDataService', () => {
 
     it('invalid colores encoding returns BULK_PARSE_CHILDREN row error', async () => {
       products.findIdBySlug.mockResolvedValue(1);
-      catalogs.findIdByName.mockResolvedValue(10);
+      catalogs.findIdBySlug.mockResolvedValue(10);
 
       const buf = await buildEntityWorkbook('products', [
         {
           comando: 'MERGE',
           slug: 'bad-colors',
           titulo: 'X',
-          catalogo_nombres: 'Catálogo Uno',
+          catalogos_slug: 'catalogo-uno',
           colores: 'Rojo|not-a-hex',
         },
       ]);
@@ -892,8 +925,8 @@ describe('BulkDataService', () => {
           'imagenes',
         ]),
       );
-      expect(templateSheet.getRow(2).getCell(9).value).toBe('1 L,4 L,20 L');
-      expect(templateSheet.getRow(2).getCell(10).value).toBe('Mate;Satinado');
+      expect(templateSheet.getRow(2).getCell(8).value).toBe('1 L,4 L,20 L');
+      expect(templateSheet.getRow(2).getCell(9).value).toBe('Mate;Satinado');
 
       products.findAllAdmin.mockResolvedValue({
         data: [
@@ -933,13 +966,13 @@ describe('BulkDataService', () => {
       const exportWb = new ExcelJS.Workbook();
       await exportWb.xlsx.load(exportBuf as unknown as ExcelJS.Buffer);
       const exportSheet = exportWb.getWorksheet(DATA_SHEET_NAMES_ES.products)!;
-      expect(exportSheet.getRow(2).getCell(9).value).toBe('1 L');
-      expect(exportSheet.getRow(2).getCell(10).value).toBe('Mate');
-      expect(exportSheet.getRow(2).getCell(11).value).toBe('Blanco|#FFFFFF');
-      expect(exportSheet.getRow(2).getCell(12).value).toBe(
+      expect(exportSheet.getRow(2).getCell(8).value).toBe('1 L');
+      expect(exportSheet.getRow(2).getCell(9).value).toBe('Mate');
+      expect(exportSheet.getRow(2).getCell(10).value).toBe('Blanco|#FFFFFF');
+      expect(exportSheet.getRow(2).getCell(11).value).toBe(
         'Usos|/icon.png|#ff4b3c|<p>x</p>',
       );
-      expect(exportSheet.getRow(2).getCell(13).value).toBe('https://cdn/a.jpg');
+      expect(exportSheet.getRow(2).getCell(12).value).toBe('https://cdn/a.jpg');
     });
   });
 
@@ -999,7 +1032,7 @@ describe('BulkDataService', () => {
       expect(products.remove).toHaveBeenCalledTimes(1);
     });
 
-    it('CASCADE characterization: remove category is called (CA-E4)', async () => {
+    it('orphan DELETE: remove category is called (CA-E4)', async () => {
       bulkDeleteEnabled = true;
       categories.findIdBySlug.mockResolvedValue(9);
       categories.remove.mockResolvedValue(undefined);
@@ -1054,7 +1087,7 @@ describe('BulkDataService', () => {
           comando: 'MERGE',
           slug: 'latex',
           nombre: 'Latex',
-          categoria_slug: 'pinturas',
+          categorias_slug: 'pinturas',
           imagen_url: 'https://cdn.example/catalog.jpg',
         },
       ]);

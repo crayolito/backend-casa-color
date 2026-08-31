@@ -30,7 +30,7 @@ export class Product {
   catalogId: number | null;
 
   @ManyToOne(() => Catalog, (catalog) => catalog.products, {
-    onDelete: 'CASCADE',
+    onDelete: 'SET NULL',
     nullable: true,
   })
   @JoinColumn({ name: 'catalog_id' })

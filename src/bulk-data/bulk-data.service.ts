@@ -17,6 +17,7 @@ import type {
 import type { ProductResponseDto } from '../products/dto/product-response.dto';
 import { BusinessException } from '../common/errors/business.exception';
 import { ErrorCodes } from '../common/errors/error-codes';
+import { splitSlugs } from '../common/utils/ordered-relations';
 import type { EnvConfig } from '../config/env.validation';
 import {
   BulkCommand,
@@ -337,28 +338,19 @@ export class BulkDataService {
     const slug = requireSlug(item);
     const existingId = await this.catalogs.findIdBySlug(slug);
     const name = cellOrNull(item.cells['nombre']);
-    const categorySlug = cellOrNull(item.cells['categoria_slug']);
 
-    let categoryId: number | undefined;
-    if (categorySlug) {
-      const id = await this.categories.findIdBySlug(categorySlug);
-      if (id == null) {
-        throw new BusinessException(
-          ErrorCodes.CATEGORY_NOT_FOUND,
-          `Categoría padre "${categorySlug}" no existe`,
-          HttpStatus.NOT_FOUND,
-        );
-      }
-      categoryId = id;
-    }
-
+    let categoryId: number | null | undefined;
     let extraCategoryIds: number[] | undefined;
-    const extrasRaw = cellOrNull(item.cells['categorias_extra_slugs']);
-    if (extrasRaw != null) {
-      extraCategoryIds = await this.resolveExtraCategoryIds(
-        extrasRaw,
-        categoryId,
-      );
+    if (item.cells['categorias_slug'] !== undefined) {
+      const categoriesRaw = cellOrNull(item.cells['categorias_slug']);
+      if (categoriesRaw) {
+        const ids = await this.resolveCategoryIdsBySlug(categoriesRaw);
+        categoryId = ids[0] ?? null;
+        extraCategoryIds = ids.slice(1);
+      } else {
+        categoryId = null;
+        extraCategoryIds = [];
+      }
     }
 
     const payload = {
@@ -382,17 +374,17 @@ export class BulkDataService {
           HttpStatus.CONFLICT,
         );
       }
-      if (!name || categoryId == null) {
+      if (!name) {
         throw new BusinessException(
           ErrorCodes.VALIDATION_ERROR,
-          'nombre y categoria_slug son requeridos para NEW',
+          'nombre es requerido para NEW',
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       }
       await this.catalogs.create({
         ...payload,
         name,
-        categoryId,
+        categoryId: categoryId ?? null,
       });
       return;
     }
@@ -410,17 +402,17 @@ export class BulkDataService {
     }
 
     if (existingId == null) {
-      if (!name || categoryId == null) {
+      if (!name) {
         throw new BusinessException(
           ErrorCodes.VALIDATION_ERROR,
-          'nombre y categoria_slug son requeridos para crear',
+          'nombre es requerido para crear',
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       }
       await this.catalogs.create({
         ...payload,
         name,
-        categoryId,
+        categoryId: categoryId ?? null,
       });
     } else {
       await this.catalogs.update(existingId, payload);
@@ -434,15 +426,14 @@ export class BulkDataService {
     const slug = requireSlug(item);
     const existingId = await this.products.findIdBySlug(slug);
     const title = cellOrNull(item.cells['titulo']);
-    const catalogNamesRaw = cellOrNull(item.cells['catalogo_nombres']);
+    const catalogSlugsRaw = cellOrNull(item.cells['catalogos_slug']);
 
     let catalogIds: number[] | undefined;
-    if (catalogNamesRaw) {
-      catalogIds = await this.resolveCatalogIdsByName(catalogNamesRaw);
+    if (catalogSlugsRaw) {
+      catalogIds = await this.resolveCatalogIdsBySlug(catalogSlugsRaw);
     }
 
-    const isActive = parseBool(item.cells['activo']);
-    const displayOrder = parseNonNegInt(item.cells['orden']);
+    const isActive = resolveActiveCell(item);
     const willCreate =
       command === 'NEW' || (command === 'MERGE' && existingId == null);
     const childData = this.parseProductChildren(item);
@@ -464,8 +455,7 @@ export class BulkDataService {
       description: optionalDescriptionCell(item.cells['descripcion']),
       mainImageUrl,
       technicalSheetUrl: optionalCell(item.cells['ficha_tecnica_url']),
-      isActive: isActive ?? undefined,
-      displayOrder: displayOrder ?? undefined,
+      isActive,
       ...childData,
     };
 
@@ -556,28 +546,6 @@ export class BulkDataService {
     return result;
   }
 
-  private async resolveCatalogIdsByName(raw: string): Promise<number[]> {
-    const names = raw
-      .split(/[,;]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const ids: number[] = [];
-    for (const name of names) {
-      // Prefiere el nombre visible; acepta el slug como fallback (compat legacy).
-      let id = await this.catalogs.findIdByName(name);
-      if (id == null) id = await this.catalogs.findIdBySlug(name);
-      if (id == null) {
-        throw new BusinessException(
-          ErrorCodes.CATALOG_NOT_FOUND,
-          `Catálogo "${name}" no existe`,
-          HttpStatus.NOT_FOUND,
-        );
-      }
-      if (!ids.includes(id)) ids.push(id);
-    }
-    return ids;
-  }
-
   private async executeDelete(item: ParsedRow): Promise<ImportRowResult> {
     const command: BulkCommand = 'DELETE';
     try {
@@ -625,25 +593,35 @@ export class BulkDataService {
     }
   }
 
-  private async resolveExtraCategoryIds(
-    raw: string,
-    primaryId?: number,
-  ): Promise<number[]> {
-    const slugs = raw
-      .split(/[,;]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+  private async resolveCategoryIdsBySlug(raw: string): Promise<number[]> {
+    const slugs = splitSlugs(raw);
     const ids: number[] = [];
-    for (const s of slugs) {
-      const id = await this.categories.findIdBySlug(s);
+    for (const slug of slugs) {
+      const id = await this.categories.findIdBySlug(slug);
       if (id == null) {
         throw new BusinessException(
           ErrorCodes.CATEGORY_NOT_FOUND,
-          `Categoría adicional "${s}" no existe`,
+          `Categoría "${slug}" no existe`,
           HttpStatus.NOT_FOUND,
         );
       }
-      if (primaryId != null && id === primaryId) continue;
+      if (!ids.includes(id)) ids.push(id);
+    }
+    return ids;
+  }
+
+  private async resolveCatalogIdsBySlug(raw: string): Promise<number[]> {
+    const slugs = splitSlugs(raw);
+    const ids: number[] = [];
+    for (const slug of slugs) {
+      const id = await this.catalogs.findIdBySlug(slug);
+      if (id == null) {
+        throw new BusinessException(
+          ErrorCodes.CATALOG_NOT_FOUND,
+          `Catálogo "${slug}" no existe`,
+          HttpStatus.NOT_FOUND,
+        );
+      }
       if (!ids.includes(id)) ids.push(id);
     }
     return ids;
@@ -774,6 +752,14 @@ export class BulkDataService {
       let hasContent = false;
       for (const [col, header] of headerIndex) {
         const rawValue = row.getCell(col).value;
+        if (header === 'activo') {
+          const rawStr = cellToString(rawValue).trim();
+          if (rawStr !== '') {
+            cells[header] = rawStr;
+            hasContent = true;
+          }
+          continue;
+        }
         const raw =
           header === 'descripcion' || header === 'descripcion_2'
             ? cellValueToDescription(rawValue)
@@ -929,15 +915,18 @@ export class BulkDataService {
       );
       for (const c of data) {
         if (!this.matchesSlugFilter(c.slug, filters)) continue;
-        const categorySlug = c.category?.slug ?? '';
-        const extras = (c.extraCategories ?? []).map((e) => e.slug).join(',');
+        const categorySlugs = [
+          c.category?.slug,
+          ...(c.extraCategories ?? []).map((e) => e.slug),
+        ]
+          .filter(Boolean)
+          .join(',');
         if (spanish) {
           sheet.addRow([
             'MERGE',
             c.slug,
             c.name,
-            categorySlug,
-            extras,
+            categorySlugs,
             htmlToRichText(c.description),
             c.imageUrl ?? '',
             c.pdfUrl ?? '',
@@ -948,12 +937,11 @@ export class BulkDataService {
             'MERGE',
             c.slug,
             c.name,
-            categorySlug,
+            categorySlugs,
             htmlToRichText(c.description),
             c.imageUrl ?? '',
             c.pdfUrl ?? '',
             c.pdfButtonLabel ?? '',
-            extras,
           ]);
         }
       }
@@ -979,34 +967,28 @@ export class BulkDataService {
       );
       for (const p of data) {
         if (!this.matchesSlugFilter(p.slug, filters)) continue;
-        const catalogNames = this.formatProductCatalogNames(p);
+        const catalogSlugs = this.formatProductCatalogSlugs(p);
         const childColumns = this.formatProductChildrenColumns(p);
         if (spanish) {
           sheet.addRow([
             'MERGE',
             p.slug,
             p.title,
-            catalogNames,
+            catalogSlugs,
             htmlToRichText(p.description),
             p.technicalSheetUrl ?? '',
             p.isActive ? 'TRUE' : 'FALSE',
-            p.displayOrder,
             ...childColumns,
           ]);
         } else {
-          const primarySlug =
-            p.catalogs.find((c) => c.id === p.catalogId)?.slug ??
-            p.catalogs[0]?.slug ??
-            '';
           sheet.addRow([
             'MERGE',
             p.slug,
             p.title,
-            primarySlug,
+            catalogSlugs,
             htmlToRichText(p.description),
             p.technicalSheetUrl ?? '',
             p.isActive ? 'TRUE' : 'FALSE',
-            p.displayOrder,
             ...childColumns,
           ]);
         }
@@ -1017,15 +999,15 @@ export class BulkDataService {
     void headers;
   }
 
-  private formatProductCatalogNames(p: {
+  private formatProductCatalogSlugs(p: {
     catalogId: number | null;
-    catalogs: Array<{ id: number; name?: string }>;
+    catalogs: Array<{ id: number; slug?: string }>;
   }): string {
     const primary =
       p.catalogs.find((c) => c.id === p.catalogId) ?? p.catalogs[0];
     const rest = p.catalogs.filter((c) => c.id !== primary?.id);
     const ordered = primary ? [primary, ...rest] : rest;
-    return ordered.map((c) => c.name ?? '').filter(Boolean).join(',');
+    return ordered.map((c) => c.slug ?? '').filter(Boolean).join(',');
   }
 
   private formatProductChildrenColumns(p: ProductResponseDto): string[] {
@@ -1410,12 +1392,58 @@ function htmlToRichText(
 function parseBool(raw: string | undefined): boolean | undefined {
   const v = cellOrNull(raw);
   if (v == null) return undefined;
-  const u = v.toUpperCase();
-  if (u === 'TRUE' || u === '1' || u === 'YES' || u === 'SI' || u === 'SÍ') {
+  const u = v
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '');
+  if (
+    u === 'TRUE' ||
+    u === '1' ||
+    u === 'YES' ||
+    u === 'SI' ||
+    u === 'S' ||
+    u === 'VERDADERO' ||
+    u === 'V'
+  ) {
     return true;
   }
-  if (u === 'FALSE' || u === '0' || u === 'NO') return false;
+  if (
+    u === 'FALSE' ||
+    u === '0' ||
+    u === 'NO' ||
+    u === 'N' ||
+    u === 'FALSO' ||
+    u === 'F'
+  ) {
+    return false;
+  }
   return undefined;
+}
+
+function parseBoolCellValue(value: ExcelJS.CellValue): boolean | undefined {
+  if (value === true) return true;
+  if (value === false) return false;
+  if (typeof value === 'number') {
+    if (value === 1) return true;
+    if (value === 0) return false;
+    return undefined;
+  }
+  return parseBool(cellToString(value));
+}
+
+function resolveActiveCell(item: ParsedRow): boolean | undefined {
+  if (item.cells['activo'] === undefined) return undefined;
+  const parsed =
+    parseBoolCellValue(item.cells['activo']) ??
+    parseBool(item.cells['activo']);
+  if (parsed === undefined) {
+    throw new BusinessException(
+      ErrorCodes.VALIDATION_ERROR,
+      'activo: usá TRUE o FALSE (también SI/NO o VERDADERO/FALSO)',
+      HttpStatus.UNPROCESSABLE_ENTITY,
+    );
+  }
+  return parsed;
 }
 
 function parseNonNegInt(raw: string | undefined): number | undefined {
