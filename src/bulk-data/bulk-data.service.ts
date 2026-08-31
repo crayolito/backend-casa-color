@@ -443,11 +443,19 @@ export class BulkDataService {
 
     const isActive = parseBool(item.cells['activo']);
     const displayOrder = parseNonNegInt(item.cells['orden']);
-    const rawMainImage = optionalCell(item.cells['imagen_principal_url']);
     const willCreate =
       command === 'NEW' || (command === 'MERGE' && existingId == null);
+    const childData = this.parseProductChildren(item);
+    if (childData.images?.length) {
+      childData.images = childData.images.map((img, index) => ({
+        ...img,
+        isMain: index === 0,
+        displayOrder: index,
+      }));
+    }
     const mainImageUrl =
-      rawMainImage ?? (willCreate ? randomProductImage() : undefined);
+      childData.images?.[0]?.url ??
+      (willCreate ? randomProductImage() : undefined);
 
     const payload = {
       slug,
@@ -458,7 +466,7 @@ export class BulkDataService {
       technicalSheetUrl: optionalCell(item.cells['ficha_tecnica_url']),
       isActive: isActive ?? undefined,
       displayOrder: displayOrder ?? undefined,
-      ...this.parseProductChildren(item),
+      ...childData,
     };
 
     if (command === 'NEW') {
@@ -980,7 +988,6 @@ export class BulkDataService {
             p.title,
             catalogNames,
             htmlToRichText(p.description),
-            p.mainImageUrl ?? '',
             p.technicalSheetUrl ?? '',
             p.isActive ? 'TRUE' : 'FALSE',
             p.displayOrder,
@@ -997,7 +1004,6 @@ export class BulkDataService {
             p.title,
             primarySlug,
             htmlToRichText(p.description),
-            p.mainImageUrl ?? '',
             p.technicalSheetUrl ?? '',
             p.isActive ? 'TRUE' : 'FALSE',
             p.displayOrder,
@@ -1057,12 +1063,18 @@ export class BulkDataService {
     const imagesSorted = [...(p.images ?? [])].sort(
       (a, b) => a.displayOrder - b.displayOrder,
     );
-    const mainImage =
-      imagesSorted.find((item) => item.isMain) ?? imagesSorted[0];
-    const otherImages = imagesSorted.filter((item) => item !== mainImage);
-    const images = [...(mainImage ? [mainImage] : []), ...otherImages]
-      .map((item) => item.url)
-      .join(',');
+    const imageUrls: string[] = [];
+    const mainUrl = p.mainImageUrl?.trim();
+    if (mainUrl) {
+      imageUrls.push(mainUrl);
+    }
+    for (const item of imagesSorted) {
+      const url = item.url?.trim();
+      if (url && !imageUrls.includes(url)) {
+        imageUrls.push(url);
+      }
+    }
+    const images = imageUrls.join(',');
 
     return [presentations, finishes, colors, sections, images];
   }

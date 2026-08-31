@@ -56,7 +56,6 @@ export const PRODUCT_HEADERS_EN = [
   'Title',
   'CatalogSlug',
   'Description',
-  'MainImageUrl',
   'TechnicalSheetUrl',
   'IsActive',
   'DisplayOrder',
@@ -96,7 +95,6 @@ export const PRODUCT_HEADERS_ES = [
   'titulo',
   'catalogo_nombres',
   'descripcion',
-  'imagen_principal_url',
   'ficha_tecnica_url',
   'activo',
   'orden',
@@ -154,8 +152,8 @@ export const HEADER_ALIASES: Record<string, string> = {
   catalogo_nombres: 'catalogo_nombres',
   CatalogName: 'catalogo_nombres',
   catalogo: 'catalogo_nombres',
-  MainImageUrl: 'imagen_principal_url',
-  imagen_principal_url: 'imagen_principal_url',
+  MainImageUrl: 'imagenes',
+  imagen_principal_url: 'imagenes',
   TechnicalSheetUrl: 'ficha_tecnica_url',
   ficha_tecnica_url: 'ficha_tecnica_url',
   IsActive: 'activo',
@@ -295,7 +293,12 @@ export const LEEME_CONTENT: Record<BulkEntity, string[]> = {
     '  catalogo_nombres: nombres de catalogos separados por coma; el primero es el principal.',
     '    Ej: Latex interior,Promociones',
     '  descripcion: texto enriquecido (HTML o formato Excel).',
-    '  imagen_principal_url: enlace de imagen (opcional; al crear se asigna una si queda vacia).',
+    '  imagenes: URLs de fotos del producto separadas por coma (opcional).',
+    '    La primera URL es la imagen principal; el resto es galeria.',
+    '    Tambien podes usar numeros 1 a 10 de la guia visual del admin.',
+    '    Ej URLs: https://.../principal.jpg,https://.../detalle.jpg',
+    '    Ej numeros: 1,5',
+    '    Al crear sin imagenes se asigna una imagen auxiliar automaticamente.',
     '  ficha_tecnica_url: enlace PDF ficha tecnica (opcional).',
     '  activo: TRUE o FALSE (tambien SI/NO).',
     '  orden: numero entero (0 o mas). Menor = aparece antes.',
@@ -310,10 +313,6 @@ export const LEEME_CONTENT: Record<BulkEntity, string[]> = {
     '  Icono 1 a 10 segun guia visual del admin. Color opcional (ej. #ff4b3c).',
     '  Ej: Usos|5|#ff4b3c|<p>Ideal para dormitorios y living</p>',
     '  Varias secciones separadas por punto y coma (;).',
-    '',
-    'IMAGENES (columna imagenes)',
-    '  URLs separadas por coma, o numeros 1 a 10 de la guia visual.',
-    '  Ej numeros: 1,5   Ej URLs: https://.../foto1.jpg,https://.../foto2.jpg',
     '',
     'OTROS',
     '  presentaciones: separadas por coma. Ej: 1 L,4 L,20 L',
@@ -358,7 +357,6 @@ export const EXAMPLE_ROWS: Record<BulkEntity, readonly string[]> = {
     'Latex interior',
     '<p>Pintura <strong>lavable</strong> de secado rapido. Acabado mate.</p>',
     '',
-    '',
     'TRUE',
     '0',
     '1 L,4 L,20 L',
@@ -376,9 +374,8 @@ export const BATCH_SIZE = 50;
 
 /**
  * Imágenes de producto (íconos) disponibles para la guía visual del import.
- * Las columnas `secciones` y `imagenes` aceptan el número de posición (1-based)
- * referenciando estas rutas; también se usan como auxiliares al crear productos
- * sin imagen_principal_url.
+ * Las columnas `secciones` e `imagenes` aceptan el número de posición (1-based)
+ * referenciando estas rutas. En `imagenes`, la primera URL o número es la principal.
  */
 export const PRODUCT_ICON_IMAGES: readonly string[] = [
   '/img/productos/icono-descripcion-100px.png',

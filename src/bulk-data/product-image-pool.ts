@@ -1,5 +1,5 @@
 /**
- * Pool de imágenes placeholder para productos importados sin imagen_principal_url.
+ * Pool de imágenes placeholder para productos importados sin columna imagenes.
  * Deuda: ampliar con URLs reales de Cloudinary (~5–10) para que sea realmente aleatorio.
  */
 export const PRODUCT_IMAGE_POOL: readonly string[] = [

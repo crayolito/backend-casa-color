@@ -229,7 +229,7 @@ describe('BulkDataService', () => {
       expect(wb.getWorksheet('Products')!.getRow(2).getCell(2).value).toBe(
         'producto',
       );
-      expect(wb.getWorksheet('Products')!.getRow(2).getCell(8).value).toBe(
+      expect(wb.getWorksheet('Products')!.getRow(2).getCell(7).value).toBe(
         'FALSE',
       );
 
@@ -645,6 +645,62 @@ describe('BulkDataService', () => {
               displayOrder: 1,
             }),
           ],
+          mainImageUrl: 'https://cdn/a.jpg',
+        }),
+      );
+    });
+
+    it('imagenes first URL becomes mainImageUrl', async () => {
+      catalogs.findIdByName.mockResolvedValue(10);
+      products.findIdBySlug.mockResolvedValue(null);
+      products.create.mockResolvedValue({});
+
+      const buf = await buildEntityWorkbook('products', [
+        {
+          comando: 'NEW',
+          slug: 'con-img',
+          titulo: 'Con imagen',
+          catalogo_nombres: 'Catálogo Uno',
+          imagenes: 'https://cdn/principal.jpg,https://cdn/extra.jpg',
+        },
+      ]);
+      await service.importEntityFile('products', asMulter(buf));
+      expect(products.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mainImageUrl: 'https://cdn/principal.jpg',
+          images: [
+            expect.objectContaining({ url: 'https://cdn/principal.jpg', isMain: true }),
+            expect.objectContaining({ url: 'https://cdn/extra.jpg', isMain: false }),
+          ],
+        }),
+      );
+    });
+
+    it('legacy imagen_principal_url header maps to imagenes', async () => {
+      catalogs.findIdByName.mockResolvedValue(10);
+      products.findIdBySlug.mockResolvedValue(5);
+      products.update.mockResolvedValue({});
+
+      const wb = new ExcelJS.Workbook();
+      wb.addWorksheet(LEEME_SHEET_NAME);
+      const ws = wb.addWorksheet(DATA_SHEET_NAMES_ES.products);
+      ws.addRow(['comando', 'slug', 'titulo', 'catalogo_nombres', 'imagen_principal_url']);
+      ws.addRow([
+        'MERGE',
+        'legacy-img',
+        'Legacy',
+        'Catálogo Uno',
+        'https://cdn/legacy.jpg',
+      ]);
+      const buf = Buffer.from(await wb.xlsx.writeBuffer());
+      await service.importEntityFile('products', asMulter(buf));
+      expect(products.update).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({
+          mainImageUrl: 'https://cdn/legacy.jpg',
+          images: [
+            expect.objectContaining({ url: 'https://cdn/legacy.jpg', isMain: true }),
+          ],
         }),
       );
     });
@@ -836,8 +892,8 @@ describe('BulkDataService', () => {
           'imagenes',
         ]),
       );
-      expect(templateSheet.getRow(2).getCell(10).value).toBe('1 L,4 L,20 L');
-      expect(templateSheet.getRow(2).getCell(11).value).toBe('Mate;Satinado');
+      expect(templateSheet.getRow(2).getCell(9).value).toBe('1 L,4 L,20 L');
+      expect(templateSheet.getRow(2).getCell(10).value).toBe('Mate;Satinado');
 
       products.findAllAdmin.mockResolvedValue({
         data: [
@@ -877,13 +933,13 @@ describe('BulkDataService', () => {
       const exportWb = new ExcelJS.Workbook();
       await exportWb.xlsx.load(exportBuf as unknown as ExcelJS.Buffer);
       const exportSheet = exportWb.getWorksheet(DATA_SHEET_NAMES_ES.products)!;
-      expect(exportSheet.getRow(2).getCell(10).value).toBe('1 L');
-      expect(exportSheet.getRow(2).getCell(11).value).toBe('Mate');
-      expect(exportSheet.getRow(2).getCell(12).value).toBe('Blanco|#FFFFFF');
-      expect(exportSheet.getRow(2).getCell(13).value).toBe(
+      expect(exportSheet.getRow(2).getCell(9).value).toBe('1 L');
+      expect(exportSheet.getRow(2).getCell(10).value).toBe('Mate');
+      expect(exportSheet.getRow(2).getCell(11).value).toBe('Blanco|#FFFFFF');
+      expect(exportSheet.getRow(2).getCell(12).value).toBe(
         'Usos|/icon.png|#ff4b3c|<p>x</p>',
       );
-      expect(exportSheet.getRow(2).getCell(14).value).toBe('https://cdn/a.jpg');
+      expect(exportSheet.getRow(2).getCell(13).value).toBe('https://cdn/a.jpg');
     });
   });
 
