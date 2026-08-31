@@ -22,6 +22,7 @@ export const ErrorCodes = {
   BULK_COMMAND_DISABLED: 'BULK_COMMAND_DISABLED',
   BULK_SLUG_REQUIRED: 'BULK_SLUG_REQUIRED',
   BULK_PARSE_CHILDREN: 'BULK_PARSE_CHILDREN',
+  BULK_HEADERS_INVALID: 'BULK_HEADERS_INVALID',
 } as const;
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];

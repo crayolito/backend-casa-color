@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { HttpStatus } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
+import { QueryFailedError } from 'typeorm';
 import { CategoriesService } from '../categories/categories.service';
 import { CatalogsService } from '../catalogs/catalogs.service';
 import { ProductsService } from '../products/products.service';
@@ -951,6 +952,102 @@ describe('BulkDataService', () => {
       });
       await service.importFile(asMulter(buf));
       expect(categories.remove).toHaveBeenCalledWith(9);
+    });
+  });
+
+  describe('LEEME y descripciones (bulk-data-leeme-ux)', () => {
+    it('LEEME sin em dash y con slugs de pinturas en plantilla', async () => {
+      const buf = await service.buildTemplate('categories');
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(buf as unknown as ExcelJS.Buffer);
+      const leeme = wb.getWorksheet(LEEME_SHEET_NAME)!;
+      const lines: string[] = [];
+      leeme.eachRow((row) => {
+        const v = row.getCell(1).value;
+        if (v != null) lines.push(String(v));
+      });
+      const allText = lines.join('\n');
+      expect(allText).not.toContain('—');
+      expect(allText).toContain('pinturas-interiores');
+      expect(allText).toContain('PASO 1 DE 3');
+
+      const sheet = wb.getWorksheet(DATA_SHEET_NAMES_ES.categories)!;
+      expect(sheet.getRow(2).getCell(2).value).toBe('pinturas-interiores');
+      expect(String(sheet.getRow(2).getCell(4).value)).toContain('<strong>');
+    });
+
+    it('import preserves HTML in category description', async () => {
+      categories.findIdBySlug.mockResolvedValue(null);
+      categories.create.mockResolvedValue({});
+      const html = '<p>Linea <strong>lavable</strong></p>';
+      const buf = await buildEntityWorkbook('categories', [
+        { comando: 'NEW', slug: 'cat', nombre: 'Cat', descripcion: html },
+      ]);
+      await service.importEntityFile('categories', asMulter(buf));
+      expect(categories.create).toHaveBeenCalledWith(
+        expect.objectContaining({ description: html }),
+      );
+    });
+
+    it('import rich text cell converts to HTML', async () => {
+      categories.findIdBySlug.mockResolvedValue(null);
+      categories.create.mockResolvedValue({});
+      const wb = new ExcelJS.Workbook();
+      wb.addWorksheet(LEEME_SHEET_NAME);
+      const ws = wb.addWorksheet(DATA_SHEET_NAMES_ES.categories);
+      ws.addRow([...HEADERS_BY_ENTITY.categories]);
+      const row = ws.addRow(['NEW', 'rt-cat', 'C', '', '', '', '']);
+      row.getCell(4).value = {
+        richText: [
+          { text: 'Pintura ', font: {} },
+          { text: 'lavable', font: { bold: true } },
+        ],
+      };
+      const buf = Buffer.from(await wb.xlsx.writeBuffer());
+      await service.importEntityFile('categories', asMulter(buf));
+      expect(categories.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description: expect.stringContaining('<strong>lavable</strong>'),
+        }),
+      );
+    });
+
+    it('rejects corrupt xlsx with BULK_FILE_INVALID', async () => {
+      await expect(
+        service.importEntityFile(
+          'categories',
+          asMulter(Buffer.from('not-a-valid-xlsx')),
+        ),
+      ).rejects.toMatchObject({ code: ErrorCodes.BULK_FILE_INVALID });
+    });
+
+    it('rejects missing required headers with BULK_HEADERS_INVALID', async () => {
+      const wb = new ExcelJS.Workbook();
+      wb.addWorksheet(LEEME_SHEET_NAME);
+      const ws = wb.addWorksheet(DATA_SHEET_NAMES_ES.categories);
+      ws.addRow(['nombre', 'descripcion']);
+      const buf = Buffer.from(await wb.xlsx.writeBuffer());
+      await expect(
+        service.importEntityFile('categories', asMulter(buf)),
+      ).rejects.toMatchObject({ code: ErrorCodes.BULK_HEADERS_INVALID });
+    });
+
+    it('maps DB unique violation to SLUG_TAKEN row error (concurrency)', async () => {
+      categories.findIdBySlug.mockResolvedValue(null);
+      categories.create.mockRejectedValue(
+        new QueryFailedError(
+          'INSERT INTO categories',
+          [],
+          { code: '23505', constraint: 'categories_slug_key' },
+        ),
+      );
+
+      const buf = await buildEntityWorkbook('categories', [
+        { comando: 'NEW', slug: 'race-cat', nombre: 'Race' },
+      ]);
+      const result = await service.importEntityFile('categories', asMulter(buf));
+      expect(result.summary.failed).toBe(1);
+      expect(result.rows[0].code).toBe(ErrorCodes.SLUG_TAKEN);
     });
   });
 });

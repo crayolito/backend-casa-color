@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import * as ExcelJS from 'exceljs';
 import * as cheerio from 'cheerio';
+import { QueryFailedError } from 'typeorm';
 import { CategoriesService } from '../categories/categories.service';
 import { CatalogsService } from '../catalogs/catalogs.service';
 import { ProductsService } from '../products/products.service';
@@ -274,8 +275,8 @@ export class BulkDataService {
     const payload = {
       slug,
       name: name ?? undefined,
-      description: optionalCell(item.cells['descripcion']),
-      description2: optionalCell(item.cells['descripcion_2']),
+      description: optionalDescriptionCell(item.cells['descripcion']),
+      description2: optionalDescriptionCell(item.cells['descripcion_2']),
       coverImageUrl: optionalCell(item.cells['imagen_portada_url']),
       cardImageUrl: optionalCell(item.cells['imagen_tarjeta_url']),
     };
@@ -360,7 +361,7 @@ export class BulkDataService {
       slug,
       name: name ?? undefined,
       categoryId,
-      description: optionalCell(item.cells['descripcion']),
+      description: optionalDescriptionCell(item.cells['descripcion']),
       imageUrl: optionalCell(item.cells['imagen_url']),
       pdfUrl: optionalCell(item.cells['pdf_url']),
       pdfButtonLabel: optionalCell(item.cells['pdf_boton']),
@@ -446,7 +447,7 @@ export class BulkDataService {
       slug,
       title: title ?? undefined,
       catalogIds,
-      description: optionalCell(item.cells['descripcion']),
+      description: optionalDescriptionCell(item.cells['descripcion']),
       mainImageUrl,
       technicalSheetUrl: optionalCell(item.cells['ficha_tecnica_url']),
       isActive: isActive ?? undefined,
@@ -728,7 +729,7 @@ export class BulkDataService {
     } catch {
       throw new BusinessException(
         ErrorCodes.BULK_FILE_INVALID,
-        'No se pudo leer el workbook XLSX',
+        'No pudimos leer el archivo Excel. Verificá que sea un .xlsx válido y que no esté dañado.',
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
@@ -750,13 +751,19 @@ export class BulkDataService {
       }
     });
 
+    this.assertRequiredHeaders(headerIndex);
+
     const rows: ParsedRow[] = [];
     sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       if (rowNumber === 1) return;
       const cells: CellMap = {};
       let hasContent = false;
       for (const [col, header] of headerIndex) {
-        const raw = cellToString(row.getCell(col).value);
+        const rawValue = row.getCell(col).value;
+        const raw =
+          header === 'descripcion' || header === 'descripcion_2'
+            ? cellValueToDescription(rawValue)
+            : cellToString(rawValue);
         if (raw !== '') {
           cells[header] = raw;
           hasContent = true;
@@ -766,6 +773,20 @@ export class BulkDataService {
       rows.push({ sheet: sheetName, row: rowNumber, cells });
     });
     return rows;
+  }
+
+  private assertRequiredHeaders(headerIndex: Map<number, string>): void {
+    const present = new Set(headerIndex.values());
+    const missing: string[] = [];
+    if (!present.has('comando')) missing.push('comando');
+    if (!present.has('slug')) missing.push('slug');
+    if (missing.length > 0) {
+      throw new BusinessException(
+        ErrorCodes.BULK_HEADERS_INVALID,
+        `Faltan columnas obligatorias en la hoja: ${missing.join(', ')}`,
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
   }
 
   private async writeCategoriesExportLegacy(
@@ -1010,6 +1031,14 @@ export class BulkDataService {
     if (err instanceof BusinessException) {
       return rowError(item, command, err.code, err.detail);
     }
+    if (isUniqueConstraintViolation(err)) {
+      return rowError(
+        item,
+        command,
+        ErrorCodes.SLUG_TAKEN,
+        'El slug ya está en uso',
+      );
+    }
     return rowError(
       item,
       command,
@@ -1039,6 +1068,12 @@ export class BulkDataService {
   }
 }
 
+function isUniqueConstraintViolation(err: unknown): boolean {
+  if (!(err instanceof QueryFailedError)) return false;
+  const driver = err.driverError as { code?: string } | undefined;
+  return driver?.code === '23505';
+}
+
 function resolveHeader(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -1058,6 +1093,77 @@ function cellOrNull(v: string | undefined): string | null {
 function optionalCell(v: string | undefined): string | undefined {
   const n = cellOrNull(v);
   return n === null ? undefined : n;
+}
+
+function optionalDescriptionCell(v: string | undefined): string | undefined {
+  return optionalCell(v);
+}
+
+const HTML_TAG_RE = /<[a-z][\s\S]*>/i;
+
+function escapeHtmlText(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Convierte valor de celda Excel a descripción HTML/texto para persistir.
+ * Acepta HTML literal, rich text de Excel o texto plano.
+ */
+function cellValueToDescription(value: ExcelJS.CellValue): string {
+  if (value == null) return '';
+  if (typeof value === 'object' && 'richText' in value && Array.isArray(value.richText)) {
+    return richTextRunsToHtml(
+      value.richText as Array<{ text?: string; font?: Partial<ExcelJS.Font> }>,
+    );
+  }
+  const plain = cellToString(value).trim();
+  if (!plain) return '';
+  if (HTML_TAG_RE.test(plain)) return plain;
+  return plain;
+}
+
+function richTextRunsToHtml(
+  runs: Array<{ text?: string; font?: Partial<ExcelJS.Font> }>,
+): string {
+  const segments: string[] = [];
+  for (const run of runs) {
+    const text = run.text ?? '';
+    if (!text) continue;
+    const font = run.font ?? {};
+    const escaped = escapeHtmlText(text);
+    if (font.bold) segments.push(`<strong>${escaped}</strong>`);
+    else if (font.italic) segments.push(`<em>${escaped}</em>`);
+    else if (font.underline) segments.push(`<u>${escaped}</u>`);
+    else segments.push(escaped);
+  }
+  const joined = segments.join('');
+  if (!joined.includes('\n')) return joined;
+
+  const lines = joined.split('\n').map((l) => l.trim()).filter(Boolean);
+  const parts: string[] = [];
+  let listItems: string[] = [];
+
+  const flushList = (): void => {
+    if (listItems.length > 0) {
+      parts.push(`<ul>${listItems.map((i) => `<li>${i}</li>`).join('')}</ul>`);
+      listItems = [];
+    }
+  };
+
+  for (const line of lines) {
+    if (line.startsWith('• ')) {
+      listItems.push(line.slice(2));
+    } else {
+      flushList();
+      parts.push(`<p>${line}</p>`);
+    }
+  }
+  flushList();
+  return parts.join('');
 }
 
 function requireSlug(item: ParsedRow): string {
