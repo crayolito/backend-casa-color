@@ -135,9 +135,9 @@ export const HEADER_ALIASES: Record<string, string> = {
   imagen_portada_url: 'imagen_portada_url',
   CardImageUrl: 'imagen_tarjeta_url',
   imagen_tarjeta_url: 'imagen_tarjeta_url',
-  /** Legacy: imagen única → tarjeta */
-  ImageUrl: 'imagen_tarjeta_url',
-  imagen_url: 'imagen_tarjeta_url',
+  /** Catálogos: portada del catálogo (header ES imagen_url o EN ImageUrl). */
+  ImageUrl: 'imagen_url',
+  imagen_url: 'imagen_url',
   CategorySlug: 'categoria_slug',
   categoria_slug: 'categoria_slug',
   ExtraCategorySlugs: 'categorias_extra_slugs',

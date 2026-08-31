@@ -989,6 +989,28 @@ describe('BulkDataService', () => {
       );
     });
 
+    it('MERGE catalog imagen_url sets imageUrl', async () => {
+      categories.findIdBySlug.mockResolvedValue(1);
+      catalogs.findIdBySlug.mockResolvedValue(10);
+      catalogs.update.mockResolvedValue({});
+      const buf = await buildEntityWorkbook('catalogs', [
+        {
+          comando: 'MERGE',
+          slug: 'latex',
+          nombre: 'Latex',
+          categoria_slug: 'pinturas',
+          imagen_url: 'https://cdn.example/catalog.jpg',
+        },
+      ]);
+      await service.importEntityFile('catalogs', asMulter(buf));
+      expect(catalogs.update).toHaveBeenCalledWith(
+        10,
+        expect.objectContaining({
+          imageUrl: 'https://cdn.example/catalog.jpg',
+        }),
+      );
+    });
+
     it('import rich text cell converts to HTML', async () => {
       categories.findIdBySlug.mockResolvedValue(null);
       categories.create.mockResolvedValue({});

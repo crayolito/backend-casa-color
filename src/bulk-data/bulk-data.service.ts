@@ -366,7 +366,9 @@ export class BulkDataService {
       name: name ?? undefined,
       categoryId,
       description: optionalDescriptionCell(item.cells['descripcion']),
-      imageUrl: optionalCell(item.cells['imagen_url']),
+      imageUrl:
+        optionalCell(item.cells['imagen_url']) ??
+        optionalCell(item.cells['imagen_tarjeta_url']),
       pdfUrl: optionalCell(item.cells['pdf_url']),
       pdfButtonLabel: optionalCell(item.cells['pdf_boton']),
       extraCategoryIds,
