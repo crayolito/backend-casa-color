@@ -6,6 +6,7 @@ import {
   Param,
   ParseEnumPipe,
   Post,
+  Query,
   StreamableFile,
   UploadedFile,
   UseGuards,
@@ -33,6 +34,10 @@ import {
   TEMPLATE_FILENAMES,
   XLSX_MIME,
 } from './bulk-sheet.constants';
+import {
+  BulkExportQueryDto,
+  parseBulkExportFilters,
+} from './dto/bulk-export-query.dto';
 
 @ApiTags('bulk-data')
 @Controller('admin/bulk-data')
@@ -85,8 +90,10 @@ export class BulkDataController {
   @ApiOkResponse({ description: 'Export XLSX por entidad (LEEME + ES)' })
   async exportEntity(
     @Param('entity', new ParseEnumPipe(BULK_ENTITIES)) entity: BulkEntity,
+    @Query() query: BulkExportQueryDto,
   ): Promise<StreamableFile> {
-    const buffer = await this.bulkData.buildExport(entity);
+    const filters = parseBulkExportFilters(query);
+    const buffer = await this.bulkData.buildExport(entity, filters);
     return new StreamableFile(buffer, {
       type: XLSX_MIME,
       disposition: `attachment; filename="${EXPORT_FILENAMES[entity]}"`,

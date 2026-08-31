@@ -50,6 +50,7 @@ import type {
   ImportResult,
   ImportRowResult,
 } from './dto/import-result.dto';
+import type { BulkExportFilters } from './dto/bulk-export-query.dto';
 
 type CellMap = Record<string, string>;
 
@@ -97,7 +98,10 @@ export class BulkDataService {
   }
 
   /** Legacy: export multi-hoja EN; v2: una entidad con LEEME + hoja ES */
-  async buildExport(entity?: BulkEntity): Promise<Buffer> {
+  async buildExport(
+    entity?: BulkEntity,
+    filters?: BulkExportFilters,
+  ): Promise<Buffer> {
     if (entity == null) {
       const workbook = new ExcelJS.Workbook();
       await this.writeCategoriesExportLegacy(workbook);
@@ -108,11 +112,11 @@ export class BulkDataService {
     const workbook = new ExcelJS.Workbook();
     this.addLeemeSheet(workbook, entity);
     if (entity === 'categories') {
-      await this.writeCategoriesExportEntity(workbook);
+      await this.writeCategoriesExportEntity(workbook, filters);
     } else if (entity === 'catalogs') {
-      await this.writeCatalogsExportEntity(workbook);
+      await this.writeCatalogsExportEntity(workbook, filters);
     } else {
-      await this.writeProductsExportEntity(workbook);
+      await this.writeProductsExportEntity(workbook, filters);
     }
     return Buffer.from(await workbook.xlsx.writeBuffer());
   }
@@ -815,38 +819,63 @@ export class BulkDataService {
 
   private async writeCategoriesExportEntity(
     workbook: ExcelJS.Workbook,
+    filters?: BulkExportFilters,
   ): Promise<void> {
     const sheet = workbook.addWorksheet(DATA_SHEET_NAMES_ES.categories);
     sheet.addRow([...HEADERS_BY_ENTITY.categories]);
-    await this.fillCategoriesRows(sheet, [...HEADERS_BY_ENTITY.categories], true);
+    await this.fillCategoriesRows(
+      sheet,
+      [...HEADERS_BY_ENTITY.categories],
+      true,
+      filters,
+    );
   }
 
   private async writeCatalogsExportEntity(
     workbook: ExcelJS.Workbook,
+    filters?: BulkExportFilters,
   ): Promise<void> {
     const sheet = workbook.addWorksheet(DATA_SHEET_NAMES_ES.catalogs);
     sheet.addRow([...HEADERS_BY_ENTITY.catalogs]);
-    await this.fillCatalogsRows(sheet, [...HEADERS_BY_ENTITY.catalogs], true);
+    await this.fillCatalogsRows(
+      sheet,
+      [...HEADERS_BY_ENTITY.catalogs],
+      true,
+      filters,
+    );
   }
 
   private async writeProductsExportEntity(
     workbook: ExcelJS.Workbook,
+    filters?: BulkExportFilters,
   ): Promise<void> {
     const sheet = workbook.addWorksheet(DATA_SHEET_NAMES_ES.products);
     sheet.addRow([...HEADERS_BY_ENTITY.products]);
-    await this.fillProductsRows(sheet, [...HEADERS_BY_ENTITY.products], true);
+    await this.fillProductsRows(
+      sheet,
+      [...HEADERS_BY_ENTITY.products],
+      true,
+      filters,
+    );
+  }
+
+  private matchesSlugFilter(slug: string, filters?: BulkExportFilters): boolean {
+    if (!filters?.slugs?.length) return true;
+    return filters.slugs.includes(slug);
   }
 
   private async fillCategoriesRows(
     sheet: ExcelJS.Worksheet,
     headers: string[],
     spanish: boolean,
+    filters?: BulkExportFilters,
   ): Promise<void> {
     let page = 1;
     const limit = 100;
     for (;;) {
       const { data, meta } = await this.categories.findAllPublic(page, limit);
       for (const c of data) {
+        if (!this.matchesSlugFilter(c.slug, filters)) continue;
         const row = spanish
           ? [
               'MERGE',
@@ -878,12 +907,18 @@ export class BulkDataService {
     sheet: ExcelJS.Worksheet,
     _headers: string[],
     spanish: boolean,
+    filters?: BulkExportFilters,
   ): Promise<void> {
     let page = 1;
     const limit = 100;
     for (;;) {
-      const { data, meta } = await this.catalogs.findAllPublic(page, limit);
+      const { data, meta } = await this.catalogs.findAllPublic(
+        page,
+        limit,
+        filters?.categoryId,
+      );
       for (const c of data) {
+        if (!this.matchesSlugFilter(c.slug, filters)) continue;
         const categorySlug = c.category?.slug ?? '';
         const extras = (c.extraCategories ?? []).map((e) => e.slug).join(',');
         if (spanish) {
@@ -921,12 +956,19 @@ export class BulkDataService {
     sheet: ExcelJS.Worksheet,
     headers: string[],
     spanish: boolean,
+    filters?: BulkExportFilters,
   ): Promise<void> {
     let page = 1;
     const limit = 100;
     for (;;) {
-      const { data, meta } = await this.products.findAllAdmin(page, limit);
+      const { data, meta } = await this.products.findAllAdmin(
+        page,
+        limit,
+        filters?.catalogId,
+        filters?.categoryId,
+      );
       for (const p of data) {
+        if (!this.matchesSlugFilter(p.slug, filters)) continue;
         const catalogNames = this.formatProductCatalogNames(p);
         const childColumns = this.formatProductChildrenColumns(p);
         if (spanish) {

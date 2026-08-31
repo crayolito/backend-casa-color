@@ -1032,6 +1032,60 @@ describe('BulkDataService', () => {
       ).rejects.toMatchObject({ code: ErrorCodes.BULK_HEADERS_INVALID });
     });
 
+    it('buildExport(catalogs) filters by categoryId', async () => {
+      catalogs.findAllPublic.mockImplementation(
+        async (page, limit, categoryId) => ({
+          data:
+            categoryId === 5
+              ? [
+                  {
+                    id: 1,
+                    name: 'Latex',
+                    slug: 'latex',
+                    category: { id: 5, name: 'Pinturas', slug: 'pinturas' },
+                    description: null,
+                    imageUrl: null,
+                    pdfUrl: null,
+                    pdfButtonLabel: 'PDF',
+                    extraCategories: [],
+                  },
+                ]
+              : [
+                  {
+                    id: 1,
+                    name: 'Latex',
+                    slug: 'latex',
+                    category: { id: 5, name: 'Pinturas', slug: 'pinturas' },
+                    description: null,
+                    imageUrl: null,
+                    pdfUrl: null,
+                    pdfButtonLabel: 'PDF',
+                    extraCategories: [],
+                  },
+                  {
+                    id: 2,
+                    name: 'Otro',
+                    slug: 'otro',
+                    category: { id: 9, name: 'X', slug: 'x' },
+                    description: null,
+                    imageUrl: null,
+                    pdfUrl: null,
+                    pdfButtonLabel: 'PDF',
+                    extraCategories: [],
+                  },
+                ],
+          meta: { page: 1, limit: 100, total: categoryId === 5 ? 1 : 2, totalPages: 1 },
+        }),
+      );
+
+      const buf = await service.buildExport('catalogs', { categoryId: 5 });
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(buf as unknown as ExcelJS.Buffer);
+      const sheet = wb.getWorksheet(DATA_SHEET_NAMES_ES.catalogs)!;
+      expect(sheet.rowCount).toBe(2);
+      expect(catalogs.findAllPublic).toHaveBeenCalledWith(1, 100, 5);
+    });
+
     it('maps DB unique violation to SLUG_TAKEN row error (concurrency)', async () => {
       categories.findIdBySlug.mockResolvedValue(null);
       categories.create.mockRejectedValue(
