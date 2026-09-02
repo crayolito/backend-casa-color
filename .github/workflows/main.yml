@@ -1,0 +1,118 @@
+name: backend — build + push + deploy
+
+on:
+  push:
+    branches: [main]
+    # Solo corre este workflow si el cambio afecta al backend o a este mismo archivo.
+    paths:
+      - 'backend-casa-color/**'
+      - '.github/workflows/backend-deploy.yml'
+  pull_request:
+    branches: [main]
+    # En un PR solo compila (no hace push ni deploy), para validar que el Dockerfile builda.
+    paths:
+      - 'backend-casa-color/**'
+
+# Si hacés varios pushes seguidos, cancela la corrida anterior para no gastar minutos.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # GitHub Container Registry (gratis para repos privados).
+  REGISTRY: ghcr.io
+  # github.repository = "tu-usuario/Casa-Color". Usamos un solo paquete para todo el monorepo.
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build:
+    name: Compilar imagen Docker del backend
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      # Pasamos el tag al job de deploy para mostrarlo en los logs.
+      image_tag: ${{ steps.meta.outputs.tags }}
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Descargar código del repo
+        uses: actions/checkout@v4
+
+      - name: Instalar Docker Buildx (builder avanzado con cache)
+        uses: docker/setup-buildx-action@v3
+
+      - name: Loguearse en GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          # GITHUB_TOKEN lo genera GitHub automáticamente; no hace falta crearlo.
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Calcular etiquetas de imagen
+        id: meta
+        run: |
+          # sha corto del commit (ej: a1b2c3d). Sirve para saber exactamente qué versión se desplegó.
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          TAG="backend-${SHORT_SHA}"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          # Subimos dos tags: uno único por commit y otro "latest" para que el servidor siempre pueda pullar la última.
+          echo "tags=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG},${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:backend-latest" >> "$GITHUB_OUTPUT"
+
+      - name: Build y push de la imagen
+        uses: docker/build-push-action@v6
+        with:
+          # Carpeta donde vive el backend (Dockerfile + código).
+          context: ./backend-casa-color
+          file: ./backend-casa-color/Dockerfile
+          # Solo sube la imagen si es un push a main. En PR solo compila.
+          push: ${{ github.ref == 'refs/heads/main' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          # Cache de capas entre corridas (scope=backend para no mezclar con el frontend).
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+          build-args: |
+            BUILDKIT_INLINE_CACHE=1
+
+  deploy:
+    name: Desplegar backend en el servidor prod
+    needs: build
+    # Solo despliega en main, y si el build salió bien.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Permite agregar protección manual desde GitHub (opcional).
+    environment: production
+    steps:
+      - name: Conectar al servidor y actualizar contenedor
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          # Datos del servidor de aplicación (destino final).
+          host: ${{ secrets.PROD_APP_HOST }}
+          username: ${{ secrets.PROD_APP_USER }}
+          key: ${{ secrets.PROD_APP_KEY }}
+          port: ${{ secrets.PROD_APP_PORT }}
+          # Datos del bastion/jump host (pasarela para llegar al servidor final).
+          proxy_host: ${{ secrets.PROD_BASTION_HOST }}
+          proxy_username: ${{ secrets.PROD_BASTION_USER }}
+          proxy_key: ${{ secrets.PROD_BASTION_KEY }}
+          proxy_port: 22
+          # Si falla un comando, corta todo (evita dejar el deploy a medias).
+          script_stop: true
+          script: |
+            set -euo pipefail
+            cd /opt/casa-color
+            # Seguridad: verificamos que el compose tenga definido el servicio backend.
+            cat docker-compose.yml | grep -E 'backend|backend-latest' || { echo "backend service not found in compose"; exit 1; }
+            # Descargar la imagen más reciente y reiniciar solo el servicio backend.
+            docker compose pull backend
+            docker compose up -d --no-deps --build backend
+            docker compose ps backend
+            echo "Deployed backend:${{ needs.build.outputs.tag }}"
+
+      - name: Borrar keys temporales del runner
+        # Siempre se ejecuta, aunque falle el deploy.
+        if: always()
+        run: rm -f ~/.ssh/*_deploy_key || true
