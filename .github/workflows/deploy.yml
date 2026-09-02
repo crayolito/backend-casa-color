@@ -61,7 +61,48 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - name: Conectar al servidor y actualizar contenedor
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar SSH y subir archivos al servidor
+        env:
+          BASTION_HOST: ${{ secrets.PROD_BASTION_HOST }}
+          BASTION_USER: ${{ secrets.PROD_BASTION_USER }}
+          BASTION_KEY: ${{ secrets.PROD_BASTION_KEY }}
+          APP_HOST: ${{ secrets.PROD_APP_HOST }}
+          APP_USER: ${{ secrets.PROD_APP_USER }}
+          APP_KEY: ${{ secrets.PROD_APP_KEY }}
+          APP_PORT: ${{ secrets.PROD_APP_PORT }}
+          ENV_FILE: ${{ secrets.PROD_ENV_FILE }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$BASTION_KEY" > ~/.ssh/bastion_key
+          printf '%s\n' "$APP_KEY" > ~/.ssh/app_key
+          chmod 600 ~/.ssh/bastion_key ~/.ssh/app_key
+          cat > ~/.ssh/config <<EOF
+          Host bastion
+            HostName ${BASTION_HOST}
+            User ${BASTION_USER}
+            IdentityFile ~/.ssh/bastion_key
+            StrictHostKeyChecking no
+            UserKnownHostsFile /dev/null
+
+          Host app
+            HostName ${APP_HOST}
+            User ${APP_USER}
+            Port ${APP_PORT}
+            IdentityFile ~/.ssh/app_key
+            ProxyJump bastion
+            StrictHostKeyChecking no
+            UserKnownHostsFile /dev/null
+          EOF
+
+          ssh app 'mkdir -p /opt/casa-color'
+          scp docker-compose.yml app:/opt/casa-color/docker-compose.yml
+          printf '%s\n' "$ENV_FILE" | ssh app 'cat > /opt/casa-color/.env'
+
+      - name: Actualizar contenedor backend
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.PROD_APP_HOST }}
@@ -83,4 +124,4 @@ jobs:
 
       - name: Borrar keys temporales
         if: always()
-        run: rm -f ~/.ssh/*_deploy_key || true
+        run: rm -f ~/.ssh/*_key || true
