@@ -10,14 +10,19 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreateCatalogDto {
-  @ApiPropertyOptional({ description: 'Categoría principal. Opcional: un catálogo puede existir sin categoría.' })
+  @ApiPropertyOptional({
+    description: 'Categoría principal. Opcional: un catálogo puede existir sin categoría.',
+    nullable: true,
+  })
   @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsInt()
   @Min(1)
-  categoryId?: number;
+  categoryId?: number | null;
 
   @ApiProperty({ example: 'Látex Interior' })
   @IsString()
