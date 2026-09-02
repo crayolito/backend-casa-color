@@ -64,7 +64,7 @@ jobs:
       - name: Descargar código
         uses: actions/checkout@v4
 
-      - name: Configurar SSH y subir archivos al servidor
+      - name: Configurar SSH y subir docker-compose.yml
         env:
           BASTION_HOST: ${{ secrets.PROD_BASTION_HOST }}
           BASTION_USER: ${{ secrets.PROD_BASTION_USER }}
@@ -73,7 +73,6 @@ jobs:
           APP_USER: ${{ secrets.PROD_APP_USER }}
           APP_KEY: ${{ secrets.PROD_APP_KEY }}
           APP_PORT: ${{ secrets.PROD_APP_PORT }}
-          ENV_FILE: ${{ secrets.PROD_ENV_FILE }}
         run: |
           set -euo pipefail
           mkdir -p ~/.ssh
@@ -98,9 +97,8 @@ jobs:
             UserKnownHostsFile /dev/null
           EOF
 
-          ssh app 'mkdir -p /opt/casa-color'
-          scp docker-compose.yml app:/opt/casa-color/docker-compose.yml
-          printf '%s\n' "$ENV_FILE" | ssh app 'cat > /opt/casa-color/.env'
+          ssh app 'mkdir -p /home/casacolor/casa-color'
+          scp docker-compose.yml app:/home/casacolor/casa-color/docker-compose.yml
 
       - name: Actualizar contenedor backend
         uses: appleboy/ssh-action@v1.0.3
@@ -116,7 +114,12 @@ jobs:
           script_stop: true
           script: |
             set -euo pipefail
-            cd /opt/casa-color
+            cd /home/casacolor/casa-color
+            if [[ ! -f .env ]]; then
+              echo "ERROR: no existe /home/casacolor/casa-color/.env"
+              echo "Subi el archivo .env manualmente con: bash scripts/agent/setup-prod-server.sh"
+              exit 1
+            fi
             docker compose pull backend
             docker compose up -d --no-deps --build backend
             docker compose ps backend
