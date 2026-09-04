@@ -1,6 +1,6 @@
 # ============================================================
 # Docker Compose de PRODUCCION para el servidor GWS
-# Subir a /opt/casa-color/docker-compose.yml
+# Subir a /opt/ecommerce/casa-color/docker-compose.yml
 # ============================================================
 services:
   backend:

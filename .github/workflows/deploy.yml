@@ -97,8 +97,8 @@ jobs:
             UserKnownHostsFile /dev/null
           EOF
 
-          ssh app 'mkdir -p /home/casacolor/casa-color'
-          scp docker-compose.yml app:/home/casacolor/casa-color/docker-compose.yml
+          ssh app 'mkdir -p /opt/ecommerce/casa-color'
+          scp docker-compose.yml app:/opt/ecommerce/casa-color/docker-compose.yml
 
       - name: Actualizar contenedor backend
         uses: appleboy/ssh-action@v1.0.3
@@ -114,9 +114,9 @@ jobs:
           script_stop: true
           script: |
             set -euo pipefail
-            cd /home/casacolor/casa-color
+            cd /opt/ecommerce/casa-color
             if [[ ! -f .env ]]; then
-              echo "ERROR: no existe /home/casacolor/casa-color/.env"
+              echo "ERROR: no existe /opt/ecommerce/casa-color/.env"
               echo "Subi el archivo .env manualmente con: bash scripts/agent/setup-prod-server.sh"
               exit 1
             fi
