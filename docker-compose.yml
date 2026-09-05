@@ -8,8 +8,7 @@ services:
     container_name: backend-casa-color
     restart: unless-stopped
     env_file: .env
-    ports:
-      - "3000:3000"
+    # Sin puerto en el host: la API solo entra por /api en el frontend (red Docker).
     networks:
       - casa-color
     healthcheck:
@@ -23,6 +22,9 @@ services:
     image: ghcr.io/crayolito/frontend-casa-color:latest
     container_name: frontend-casa-color
     restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
     ports:
       - "8080:80"
     networks:
